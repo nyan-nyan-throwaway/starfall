@@ -38,15 +38,13 @@ button{cursor:pointer;touch-action:manipulation}
 .sky.r2{inset:auto;width:800px;height:220px;right:-200px;top:260px;border-radius:50%;background:linear-gradient(90deg,rgba(201,184,255,0),rgba(201,184,255,.5) 45%,rgba(255,184,214,.4) 80%,rgba(255,184,214,0));filter:blur(70px);transform:rotate(10deg)}
 .sky.sun{inset:auto;width:600px;height:600px;left:-180px;bottom:-260px;border-radius:50%;background:radial-gradient(circle,rgba(255,240,220,.75),rgba(255,240,220,0) 65%)}
 .sky.stars{background-repeat:repeat}
-.sky.stars .tw{position:absolute;display:block;border-radius:50%;background:#fff;box-shadow:0 0 6px 1px rgba(255,255,255,.55);animation:twinkle 5s ease-in-out infinite alternate}
+.sky.stars{will-change:transform}
+.sky.stars .tw{position:absolute;display:block;border-radius:50%;background:#fff;box-shadow:0 0 6px 1px rgba(255,255,255,.55);opacity:.6;will-change:opacity}
 .sky.stars .tw.sp{background:none;box-shadow:none;border-radius:0;filter:drop-shadow(0 0 4px rgba(220,210,255,.7))}
-@keyframes twinkle{0%{opacity:.15;transform:scale(.7)}60%{opacity:.9}100%{opacity:1;transform:scale(1)}}
 
 [data-sky=day] .sky.day,[data-sky=dusk] .sky.dusk,[data-sky=night] .sky.night{opacity:1}
 [data-sky=day] .r1,[data-sky=day] .r2{opacity:.45}[data-sky=dusk] .r1,[data-sky=dusk] .r2{opacity:.7}[data-sky=night] .r1,[data-sky=night] .r2{opacity:0}
-.sky.galaxy{inset:0 0 auto 0;width:100%;height:100vh}
-.gcore{animation:gBreathe 9s ease-in-out infinite alternate}
-@keyframes gBreathe{from{opacity:.75}to{opacity:1}}
+.sky.galaxy{inset:0 0 auto 0;width:100%;height:100vh;will-change:transform}
 [data-sky=day] .galaxy{opacity:.55}[data-sky=dusk] .galaxy{opacity:.6}.gdust{transition:opacity 1.6s}[data-sky=day] .gdust{opacity:0}[data-sky=dusk] .gdust{opacity:.28}[data-sky=night] .galaxy{opacity:1}
 
 [data-sky=day] .sun{opacity:1}[data-sky=dusk] .sun{opacity:.45}
@@ -204,7 +202,7 @@ textarea.in{min-height:84px;resize:vertical}
 .err{color:#C2416E;font-size:13px;font-weight:700}.app[data-sky=dusk] .err,.app[data-sky=night] .err{color:#FFB3C8}
 @media(max-width:600px){.fgrid,.dl{grid-template-columns:minmax(0,1fr)}.ringbox{width:180px;height:180px}.ringbox svg{width:180px;height:180px}.slot .nm{display:none}.slot .g{top:2px;right:4px;font-size:11px}.plus{width:150px}}
 @media(hover:none) and (pointer:coarse){.kbd{display:none}}
-@media(prefers-reduced-motion:reduce){.gcore{animation:none}.sky.stars .tw{animation:none;opacity:.7}.app,.app *,.sky{transition:none!important}}
+@media(prefers-reduced-motion:reduce){.sky.stars .tw{opacity:.7}.app,.app *,.sky{transition:none!important}}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -652,12 +650,23 @@ async function start() {
   let html = '';
   for (let i = 0; i < 22; i++) {
     const sparkle = i < 6, size = sparkle ? 9 + rnd() * 7 : 2 + rnd() * 2;
-    const style = `left:${(rnd() * 98).toFixed(2)}%;top:${(rnd() * 96).toFixed(2)}%;width:${size.toFixed(1)}px;height:${size.toFixed(1)}px;animation-delay:-${(rnd() * 6).toFixed(2)}s;animation-duration:${(3 + rnd() * 4).toFixed(2)}s`;
+    const style = `left:${(rnd() * 98).toFixed(2)}%;top:${(rnd() * 96).toFixed(2)}%;width:${size.toFixed(1)}px;height:${size.toFixed(1)}px;`, dp = `data-p="${(6 + rnd() * 8).toFixed(2)}" data-ph="${rnd().toFixed(3)}"`;
     html += sparkle
-      ? `<svg class="tw sp" style="${style}" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8z" fill="${tints[2 + (i % 3)]}"/></svg>`
-      : `<i class="tw" style="${style}"></i>`;
+      ? `<svg class="tw sp" ${dp} style="${style}" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8z" fill="${tints[2 + (i % 3)]}"/></svg>`
+      : `<i class="tw" ${dp} style="${style}"></i>`;
   }
   layer.innerHTML = html;
+  // twinkling runs on a slow ticker (8 times a second) instead of 60fps animations: the glass cards
+  // re-blur whatever is behind them on every frame, so fewer frames = a much calmer browser
+  const tws = [...layer.querySelectorAll('.tw')].map(el => ({el, per: +el.dataset.p, ph: +el.dataset.ph}));
+  let twT = null;
+  const twTick = () => { const t = performance.now() / 1000; for (const s of tws) s.el.style.opacity = (0.15 + 0.85 * (Math.sin((t / s.per + s.ph) * 2 * Math.PI) + 1) / 2).toFixed(2); };
+  window.twRun = () => {
+    const app = document.getElementById('app');
+    const on = document.visibilityState === 'visible' && app && app.dataset.sky && app.dataset.sky !== 'day' && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (on && !twT) { twTick(); twT = setInterval(twTick, 125); } else if (!on && twT) { clearInterval(twT); twT = null; }
+  };
+  document.addEventListener('visibilitychange', window.twRun);
 
   // star dust packed along the galaxy band
   const gs = document.getElementById('galStars');
@@ -683,6 +692,7 @@ function skyNow(choice) {
 function applySky() {
   const choice = S().sky;
   $('#app').dataset.sky = skyNow(choice);
+  if (window.twRun) window.twRun();
   document.querySelectorAll('[data-sky-pick]').forEach(b => {
     const on = b.dataset.skyPick === choice;
     b.classList.toggle('on', on); b.setAttribute('aria-pressed', on);
