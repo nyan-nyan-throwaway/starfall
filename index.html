@@ -739,6 +739,16 @@ const ANIM = {gsc: [Vv + 'generation-ii/crystal/animated/shiny'], bw: [Vv + 'gen
   xy: [SHOWDOWN], oras: [SHOWDOWN], sm: [SHOWDOWN, Vv + 'generation-vii/ultra-sun-ultra-moon/shiny'], usum: [SHOWDOWN, Vv + 'generation-vii/ultra-sun-ultra-moon/shiny'],
   lgpe: [Vv + 'generation-vii/lets-go-pikachu-lets-go-eevee/shiny'], swsh: [Vv + 'generation-viii/sword-shield/shiny'],
   bdsp: [Vv + 'generation-viii/brilliant-diamond-shining-pearl/shiny'], pla: [Vv + 'generation-viii/legends-arceus/shiny'], sv: [Vv + 'generation-ix/scarlet-violet/shiny']};
+// exact-version sprites where the game had its own (Gold vs Silver vs Crystal, Diamond/Pearl vs Platinum…)
+const VSTILL = {gold: [Vv + 'generation-ii/gold/transparent/shiny'], silver: [Vv + 'generation-ii/silver/transparent/shiny'], crystal: [Vv + 'generation-ii/crystal/transparent/shiny'],
+  ruby: [Vv + 'generation-iii/ruby-sapphire/shiny'], sapphire: [Vv + 'generation-iii/ruby-sapphire/shiny'], emerald: [Vv + 'generation-iii/emerald/shiny'],
+  diamond: [Vv + 'generation-iv/diamond-pearl/shiny'], pearl: [Vv + 'generation-iv/diamond-pearl/shiny'], platinum: [Vv + 'generation-iv/platinum/shiny']};
+// the Gen 3/4 games' own animations (Emerald, Diamond/Pearl, Platinum, HG/SS) and Crystal's
+const VANIM = {crystal: [Vv + 'generation-ii/crystal/animated/shiny'], emerald: [Vv + 'generation-iii/emerald/animated/shiny'],
+  diamond: [Vv + 'generation-iv/diamond-pearl/animated/shiny'], pearl: [Vv + 'generation-iv/diamond-pearl/animated/shiny'], platinum: [Vv + 'generation-iv/platinum/animated/shiny'],
+  heartgold: [Vv + 'generation-iv/heartgold-soulsilver/animated/shiny'], soulsilver: [Vv + 'generation-iv/heartgold-soulsilver/animated/shiny'],
+  gsc: [Vv + 'generation-ii/crystal/animated/shiny'], rse: [Vv + 'generation-iii/emerald/animated/shiny'], dppt: [Vv + 'generation-iv/platinum/animated/shiny'], hgss: [Vv + 'generation-iv/heartgold-soulsilver/animated/shiny']};
+const canAnim = game => S().animated !== false && (!!VANIM[game] || (ANIMATED.has(famOf(game)) && famOf(game) !== 'gsc'));
 Promise.all([fetch('dex.json').then(r => r.json()), fetch('sprite-index.json').then(r => r.json())]).then(([d, ix]) => {
   DEX = d;
   for (const [n, k, sid] of d.names) { KEY2SID.set(k, sid); NAME2KEY.set(n.toLowerCase(), k); const l = loose(n); if (l && !LOOSE.has(l)) LOOSE.set(l, k); }
@@ -752,10 +762,13 @@ function fileIn(folder, key, female) {
   return f.keys.has(key) ? `${RAW}${folder}/${key}.${f.odd[key] || f.ext}` : '';
 }
 function spriteUrl(name, female, game, still) {
-  game = famOf(game);
+  const ver = game; game = famOf(game);
   const k = DEX && IDX && keyFor(name); if (!k) return '';
   const folders = [];
-  if (S().spriteStyle !== 'base') { if (!still) folders.push(...(ANIM[game] || [])); folders.push(...(STILL[game] || [])); }
+  if (S().spriteStyle !== 'base') {
+    if (!still) folders.push(...(VANIM[ver] || []), ...(game === 'gsc' && ver !== 'gsc' ? [] : ANIM[game] || []));
+    folders.push(...(VSTILL[ver] || []), ...(STILL[game] || []));
+  }
   folders.push('shiny');
   for (const f of folders) { const u = fileIn(f, k, female); if (u) return u; }
   return '';
@@ -767,7 +780,7 @@ function sprite(name, female, game, cls = 'spr') {
   return u ? `<img class="${cls}${pxClass(game)}" loading="lazy" decoding="async" src="${u}" alt="" data-n="${esc(name)}">` : '';
 }
 function orb(name, female, game, cls = '') {
-  const anim = S().animated !== false && ANIMATED.has(famOf(game));
+  const anim = canAnim(game);
   const u = spriteUrl(name, female, game, !anim);
   return u ? `<span class="orb has ${cls}"><img class="spr big${pxClass(game)}" decoding="async" src="${u}" alt="" data-n="${esc(name)}"></span>`
            : `<span class="orb ${cls}" style="${orbStyle(name)}" aria-hidden="true">${initials(name)}</span>`;
@@ -1862,7 +1875,7 @@ document.addEventListener('click', e => {
 // boxes show still sprites; the one under the pointer moves
 function slotAnim(sl, on) {
   const x = docs.get(sl.dataset.id), img = sl.querySelector('img.spr'); if (!x || !img) return;
-  if (on && (S().animated === false || !ANIMATED.has(famOf(x.game)))) return;
+  if (on && !canAnim(x.game)) return;
   if (on === !!sl.dataset.anim) return;
   if (on) sl.dataset.anim = '1'; else delete sl.dataset.anim;
   img.src = spriteUrl(x.species, x.gender === 'f', x.game, !on);
