@@ -16,7 +16,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600&family=Nunito:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
 /* VOICE: soft, dreamy, cosy — Starfall: a hunting journal under a changing sky
-   IDEA: the sky itself is the app's mood: day (cotton candy), dusk, night (aurora)
+   IDEA: the sky itself is the app's mood: day (cotton candy), dusk, night (galaxy)
    PICTURE: the target in a glowing orb inside a progress ring; PC boxes for the vault
    COLOUR and TYPE: pastel gradients, frosted cards; Fredoka numbers, Nunito text
    LAYOUT: counter card left, details right; stacks on phones */
@@ -44,11 +44,10 @@ button{cursor:pointer;touch-action:manipulation}
 
 [data-sky=day] .sky.day,[data-sky=dusk] .sky.dusk,[data-sky=night] .sky.night{opacity:1}
 [data-sky=day] .r1,[data-sky=day] .r2{opacity:.45}[data-sky=dusk] .r1,[data-sky=dusk] .r2{opacity:.7}[data-sky=night] .r1,[data-sky=night] .r2{opacity:0}
-.sky.aurora{inset:0 0 auto 0;width:100%;height:100vh}
-.au{transform-box:fill-box;transform-origin:center;animation:auDrift 16s ease-in-out infinite alternate}
-.au2{animation-duration:21s;animation-delay:-7s}
-@keyframes auDrift{0%{transform:translateX(-22px) skewX(-2deg);opacity:.82}50%{opacity:1}100%{transform:translateX(22px) skewX(2deg);opacity:.9}}
-[data-sky=night] .aurora{opacity:1}
+.sky.galaxy{inset:0 0 auto 0;width:100%;height:100vh}
+.gcore{animation:gBreathe 9s ease-in-out infinite alternate}
+@keyframes gBreathe{from{opacity:.75}to{opacity:1}}
+[data-sky=day] .galaxy{opacity:.55}[data-sky=dusk] .galaxy{opacity:.6}.gdust{transition:opacity 1.6s}[data-sky=day] .gdust{opacity:0}[data-sky=dusk] .gdust{opacity:.28}[data-sky=night] .galaxy{opacity:1}
 
 [data-sky=day] .sun{opacity:1}[data-sky=dusk] .sun{opacity:.45}
 [data-sky=dusk] .stars{opacity:.35}[data-sky=night] .stars{opacity:1}
@@ -205,41 +204,43 @@ textarea.in{min-height:84px;resize:vertical}
 .err{color:#C2416E;font-size:13px;font-weight:700}.app[data-sky=dusk] .err,.app[data-sky=night] .err{color:#FFB3C8}
 @media(max-width:600px){.fgrid,.dl{grid-template-columns:minmax(0,1fr)}.ringbox{width:180px;height:180px}.ringbox svg{width:180px;height:180px}.slot .nm{display:none}.slot .g{top:2px;right:4px;font-size:11px}.plus{width:150px}}
 @media(hover:none) and (pointer:coarse){.kbd{display:none}}
-@media(prefers-reduced-motion:reduce){.au{animation:none}.sky.stars .tw{animation:none;opacity:.7}.app,.app *,.sky{transition:none!important}}
+@media(prefers-reduced-motion:reduce){.gcore{animation:none}.sky.stars .tw{animation:none;opacity:.7}.app,.app *,.sky{transition:none!important}}
 </style>
 </head>
 <body>
 <div class="app" id="app" data-sky="night">
   <div class="sky day"></div><div class="sky dusk"></div><div class="sky night"></div>
   <div class="sky r1"></div><div class="sky r2"></div><div class="sky sun"></div><div class="sky stars"></div>
-  <svg class="sky aurora" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+  <svg class="sky galaxy" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
     <defs>
-      <linearGradient id="auA" x1="0" x2="1"><stop offset="0" stop-color="#7FF0CF" stop-opacity="0"/><stop offset=".16" stop-color="#8FF2D6"/><stop offset=".5" stop-color="#A9C9FF"/><stop offset=".8" stop-color="#C8B3FF"/><stop offset="1" stop-color="#FFB6DA" stop-opacity="0"/></linearGradient>
-      <linearGradient id="auB" x1="0" x2="1"><stop offset="0" stop-color="#C8B3FF" stop-opacity="0"/><stop offset=".3" stop-color="#D2B8FF"/><stop offset=".7" stop-color="#FFB9D8"/><stop offset="1" stop-color="#FFB9D8" stop-opacity="0"/></linearGradient>
-      <filter id="auGlow" x="-30%" y="-200%" width="160%" height="500%"><feGaussianBlur stdDeviation="40"/></filter>
-      <filter id="auSoft" x="-30%" y="-200%" width="160%" height="500%"><feGaussianBlur stdDeviation="4"/></filter>
-      <!-- curtains: soft vertical streaks from stretched noise, so no two rays look the same -->
-      <filter id="auCurtain" x="-30%" y="-200%" width="160%" height="500%">
-        <feTurbulence type="fractalNoise" baseFrequency="0.03 0.0016" numOctaves="2" seed="11" result="noise"/>
-        <feColorMatrix in="noise" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 2.6 -1.05" result="streaks"/>
-        <feComposite in="SourceGraphic" in2="streaks" operator="in" result="rays"/>
-        <feGaussianBlur in="rays" stdDeviation="2.2 9"/>
+      <radialGradient id="gBand"><stop offset="0" stop-color="#EADFFF" stop-opacity=".6"/><stop offset=".45" stop-color="#C9B8FF" stop-opacity=".3"/><stop offset="1" stop-color="#8E7CC3" stop-opacity="0"/></radialGradient>
+      <radialGradient id="gCore"><stop offset="0" stop-color="#FFF3E4" stop-opacity=".95"/><stop offset=".3" stop-color="#FFD6E8" stop-opacity=".55"/><stop offset="1" stop-color="#C9B8FF" stop-opacity="0"/></radialGradient>
+      <radialGradient id="gMint"><stop offset="0" stop-color="#9FF2D8" stop-opacity=".42"/><stop offset="1" stop-color="#9FF2D8" stop-opacity="0"/></radialGradient>
+      <radialGradient id="gPink"><stop offset="0" stop-color="#FFB8D6" stop-opacity=".45"/><stop offset="1" stop-color="#FFB8D6" stop-opacity="0"/></radialGradient>
+      <filter id="gBlur" x="-30%" y="-80%" width="160%" height="260%"><feGaussianBlur stdDeviation="34"/></filter>
+      <!-- cloudy nebula texture: noise stretched along the band -->
+      <filter id="gNeb" x="-20%" y="-60%" width="140%" height="220%">
+        <feTurbulence type="fractalNoise" baseFrequency="0.0045 0.016" numOctaves="4" seed="4" result="n"/>
+        <feColorMatrix in="n" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 2.4 -0.95" result="clouds"/>
+        <feComposite in="SourceGraphic" in2="clouds" operator="in" result="c"/>
+        <feGaussianBlur in="c" stdDeviation="7"/>
+      </filter>
+      <!-- the dark dust lane down the middle -->
+      <filter id="gDust" x="-20%" y="-200%" width="140%" height="500%">
+        <feTurbulence type="fractalNoise" baseFrequency="0.006 0.05" numOctaves="3" seed="9" result="n"/>
+        <feColorMatrix in="n" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 2.2 -0.85" result="lanes"/>
+        <feComposite in="SourceGraphic" in2="lanes" operator="in" result="d"/>
+        <feGaussianBlur in="d" stdDeviation="9"/>
       </filter>
     </defs>
-    <g class="au au1">
-      <path d="M-140 250C180 115 430 330 720 205S1190 85 1580 230" fill="none" stroke="url(#auA)" stroke-width="170" opacity=".26" filter="url(#auGlow)"/>
-      <g filter="url(#auCurtain)">
-        <path d="M-140 268C180 133 430 348 720 223S1190 103 1580 248" fill="none" stroke="url(#auA)" stroke-width="92" opacity=".75"/>
-        <path d="M-140 330C180 195 430 410 720 285S1190 165 1580 310" fill="none" stroke="url(#auA)" stroke-width="60" opacity=".35"/>
-      </g>
-      <path d="M-140 222C180 87 430 302 720 177S1190 57 1580 202" fill="none" stroke="url(#auA)" stroke-width="10" stroke-linecap="round" opacity=".5" filter="url(#auSoft)"/>
-    </g>
-    <g class="au au2">
-      <path d="M340 500C600 400 880 540 1130 445S1440 380 1640 440" fill="none" stroke="url(#auB)" stroke-width="120" opacity=".18" filter="url(#auGlow)"/>
-      <g filter="url(#auCurtain)">
-        <path d="M340 512C600 412 880 552 1130 457S1440 392 1640 452" fill="none" stroke="url(#auB)" stroke-width="62" opacity=".6"/>
-      </g>
-      <path d="M340 484C600 384 880 524 1130 429S1440 364 1640 424" fill="none" stroke="url(#auB)" stroke-width="7" stroke-linecap="round" opacity=".38" filter="url(#auSoft)"/>
+    <g transform="rotate(-24 720 450)">
+      <ellipse cx="720" cy="450" rx="980" ry="190" fill="url(#gBand)" filter="url(#gBlur)"/>
+      <ellipse cx="720" cy="450" rx="860" ry="130" fill="url(#gBand)" filter="url(#gNeb)"/>
+      <ellipse cx="420" cy="472" rx="260" ry="86" fill="url(#gMint)" filter="url(#gBlur)"/>
+      <ellipse cx="1170" cy="428" rx="230" ry="80" fill="url(#gPink)" filter="url(#gBlur)"/>
+      <ellipse class="gcore" cx="860" cy="446" rx="250" ry="92" fill="url(#gCore)" filter="url(#gBlur)"/>
+      <ellipse class="gdust" cx="720" cy="458" rx="820" ry="34" fill="#120D2C" opacity=".55" filter="url(#gDust)"/>
+      <g id="galStars"></g>
     </g>
   </svg>
   <div class="wrap">
@@ -543,6 +544,18 @@ async function start() {
       : `<i class="tw" style="${style}"></i>`;
   }
   layer.innerHTML = html;
+
+  // star dust packed along the galaxy band
+  const gs = document.getElementById('galStars');
+  if (gs) {
+    const gauss = () => { let u = 0, v = 0; while (!u) u = rnd(); while (!v) v = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
+    let dots = '';
+    for (let i = 0; i < 420; i++) {
+      const x = -260 + rnd() * 1960, y = 450 + gauss() * (rnd() < 0.7 ? 38 : 85), r = rnd() < 0.93 ? 0.35 + rnd() * 0.7 : 1 + rnd() * 0.9;
+      dots += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r.toFixed(2)}" fill="${tints[Math.floor(rnd() * tints.length)]}" opacity="${(0.25 + rnd() * 0.65).toFixed(2)}"/>`;
+    }
+    gs.innerHTML = dots;
+  }
 })();
 
 // ---------- sky ----------
