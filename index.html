@@ -220,6 +220,26 @@ textarea.in{min-height:84px;resize:vertical}
 /* sprite-only hover feedback */
 @media (hover:hover) and (pointer:fine){img.spr{transition:transform 180ms ease-out;transform-origin:center 75%}img.spr:hover,.slot:not(:disabled):hover img.spr,.orbbtn:hover img.spr{transform:scale(1.1)}}
 @media (prefers-reduced-motion:reduce){img.spr{transition:none}}
+
+.mini{display:flex;flex-direction:column;gap:10px;padding:14px;max-width:420px;margin:0 auto}
+.mtop{display:flex;align-items:center;gap:10px}.mtop .orb{width:56px;height:56px;flex:none}.mname{flex:1;min-width:0}.mname b{display:block;font:500 18px Fredoka,sans-serif}.mname small{color:var(--muted);font-size:12px}
+.mx{border:0;background:var(--ghost);color:var(--text);border-radius:999px;width:34px;height:34px;font-size:16px;cursor:pointer}
+.mcount{font:500 64px/1 Fredoka,sans-serif;text-align:center;letter-spacing:-1px;font-variant-numeric:tabular-nums}
+.mrow{display:flex;justify-content:space-between;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+.mbar{height:8px;border-radius:99px;background:var(--track);overflow:hidden}.mbar i{display:block;height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,var(--ringA),var(--ringB));transition:width .4s}
+.mbtns{display:grid;grid-template-columns:1fr 2fr 1fr;gap:8px}.mbtns .btn{min-height:54px;font-size:22px;justify-content:center}
+.minipip{min-height:100vh}.minipip #minihost{position:relative}
+html.mini-route header.top{display:none}
+html.ov,html.ov body{background:transparent!important}html.ov .sky,html.ov header.top,html.ov #status{display:none!important}html.ov .app{min-height:0;overflow:visible}html.ov .wrap{padding:0;max-width:none}
+.ovcard{display:inline-flex;align-items:center;gap:calc(14px*var(--ovscale,1));padding:calc(12px*var(--ovscale,1)) calc(20px*var(--ovscale,1));border-radius:calc(24px*var(--ovscale,1));color:#fff;font-size:calc(16px*var(--ovscale,1));margin:8px}
+.ov-right{flex-direction:row-reverse;text-align:right}
+.ov-glass{background:rgba(30,24,60,.55);border:1px solid rgba(255,255,255,.25)}
+.ov-plain{text-shadow:0 2px 6px rgba(0,0,0,.65)}
+.ovcard .orb{width:calc(84px*var(--ovscale,1));height:calc(84px*var(--ovscale,1));flex:none}
+.ovname{font:500 1.15em Fredoka,sans-serif}.ovname small{opacity:.75;font-size:.7em}
+.ovcount{font:500 2.8em/1 Fredoka,sans-serif;font-variant-numeric:tabular-nums}
+.ovmeta{display:flex;gap:.9em;flex-wrap:wrap;font-size:.85em;opacity:.9;font-variant-numeric:tabular-nums;margin-top:.2em}.ov-right .ovmeta{justify-content:flex-end}
+.ovbar{height:.45em;margin-top:.45em;background:rgba(255,255,255,.25)}
 </style>
 </head>
 <body>
@@ -854,6 +874,9 @@ const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(
 // ---------- render ----------
 function render() {
   applySky();
+  if (OVERLAY) { if (ready) renderOverlay(); return; }
+  document.documentElement.classList.toggle('mini-route', location.hash === '#mini');
+  if (ready && location.hash === '#mini') { renderMini(); return; }
   if (ready) migrateFailed();
   const view = location.hash === '#vault' ? 'vault' : location.hash === '#stats' ? 'stats' : 'hunt';
   $('#nav-hunt').classList.toggle('on', view === 'hunt');
@@ -956,6 +979,7 @@ function renderHunt() {
       </div>
       <button class="btn primary" data-act="found">✦ Found it!</button>
       <button class="btn" data-act="fainted">💔 It fainted / fled</button>
+      <button class="btn" data-act="mini">⧉ Mini mode</button>
       <div class="two">
         <button class="btn" data-act="edit-hunt">Edit hunt</button>
         <button class="btn" data-act="set-count">Set count</button>
@@ -967,6 +991,7 @@ function renderHunt() {
 }
 
 function updateCounter(h) {
+  syncMini();
   const el = $('#count'); if (!el) return;
   const n = h.count || 0, odds = oddsOf(h);
   el.textContent = fmt(n);
@@ -1522,6 +1547,13 @@ function settingsModal() {
     <label class="f full">Sound effect volume<input type="range" id="sfxvol" min="0" max="100" value="${s.sfxVolume ?? 45}"></label>
     <label class="check full"><input type="checkbox" id="autostart"${s.autoStart ? ' checked' : ''}> Start the timer when I press +1</label>
   </div>
+  <div class="lbl" style="margin-top:10px">OBS overlay</div>
+  <p class="hint" style="margin:4px 0">In OBS add a <b>Browser</b> source with this link (about 460 × 160). It follows your current hunt live. It needs this device’s data, so it works best from the computer version of Starfall.</p>
+  <div class="ovopts" style="display:flex;flex-wrap:wrap;gap:4px 14px;font-size:14px">${['sprite', 'count', 'odds', 'timer', 'phase', 'luck', 'game'].map(k => `<label class="check"><input type="checkbox" data-ov="${k}"${k !== 'game' ? ' checked' : ''}> ${k[0].toUpperCase() + k.slice(1)}</label>`).join('')}
+    <label class="check">Style <select class="in" id="ovtheme" style="min-height:32px;padding:2px 8px"><option value="glass">Glass card</option><option value="plain">Text only</option></select></label>
+    <label class="check">Side <select class="in" id="ovalign" style="min-height:32px;padding:2px 8px"><option value="left">Left</option><option value="right">Right</option></select></label>
+    <label class="check">Size <input class="in" id="ovscale" type="number" min="0.5" max="3" step="0.1" value="1" style="width:70px;min-height:32px;padding:2px 8px"></label></div>
+  <div class="btnrow" style="justify-content:flex-start;margin:6px 0"><input class="in" id="ovurl" readonly style="flex:1"><button class="btn" data-act="copy-ov">Copy</button></div>
   <div class="lbl" style="margin-top:6px">Dropbox sync — shares everything with Starfall on your computers</div>
   ${DBX.connected ? `<p class="hint" style="margin:4px 0">Connected${DBX.last ? ' · last synced ' + esc(new Date(DBX.last).toLocaleTimeString()) : ''}${DBX.error ? ' · ' + esc(DBX.error) : ''}</p>
   <p class="hint" id="dbxcount" style="margin:4px 0">Checking what’s in Dropbox…</p>
@@ -1546,6 +1578,10 @@ function settingsModal() {
     ov.querySelector('#animated').addEventListener('change', e => { saveSettings({animated: e.target.checked}); render(); });
     ov.querySelector('#cries').addEventListener('change', e => saveSettings({cries: e.target.checked}));
     ov.querySelector('#cryvol').addEventListener('change', e => saveSettings({cryVolume: Number(e.target.value)}));
+    const ovUrl = () => { const show = [...ov.querySelectorAll('[data-ov]')].filter(c => c.checked).map(c => c.dataset.ov).join(',');
+      const u = new URL(location.href); u.hash = ''; u.search = ''; if (u.hostname === 'localhost') u.hostname = '127.0.0.1';
+      ov.querySelector('#ovurl').value = `${u.origin}${u.pathname}?overlay&show=${show}&theme=${ov.querySelector('#ovtheme').value}&align=${ov.querySelector('#ovalign').value}&scale=${ov.querySelector('#ovscale').value || 1}`; };
+    ov.querySelector('.ovopts').addEventListener('input', ovUrl); ov.querySelector('.ovopts').addEventListener('change', ovUrl); ovUrl();
     ov.querySelector('#loweffects').addEventListener('change', e => { saveSettings({lowEffects: e.target.checked}); applySky(); if (window.twRun) { const t = window.twRun; t(); } });
     ov.querySelector('#sfx').addEventListener('change', e => { saveSettings({sfx: e.target.checked}); if (e.target.checked) SFX.play('phase'); });
     ov.querySelector('#sfxvol').addEventListener('change', e => { saveSettings({sfxVolume: Number(e.target.value)}); SFX.play('up'); });
@@ -1640,6 +1676,87 @@ document.addEventListener('click', e => {
 }, true);
 document.addEventListener('change', e => { if (e.target.type === 'checkbox' && e.target.id !== 'sfx') SFX.play(e.target.checked ? 'toggleOn' : 'toggleOff'); }, true);
 document.addEventListener('pointerover', e => { const sl = e.target.closest && e.target.closest('.slot[data-id]'); if (sl && !sl.contains(e.relatedTarget) && e.pointerType === 'mouse') SFX.play('hover'); });
+
+// ---------- mini mode (a small always-on-top counter) and the OBS overlay ----------
+const QS = new URLSearchParams(location.search);
+const OVERLAY = QS.has('overlay');
+if (OVERLAY) document.documentElement.classList.add('ov');
+let pip = null;
+function miniHTML(h) {
+  if (!h) return `<div class="mini"><p class="meta" style="text-align:center">No hunt going — start one in Starfall.</p></div>`;
+  const g = GAME[h.game] || GAME.other;
+  return `<div class="mini" data-hunt="${esc(h.id)}">
+    <div class="mtop">${orb(h.target, h.spriteF, h.game, 'msp')}<div class="mname"><b>${esc(h.target)}</b><small>${esc(g.name)} · ${esc(h.method)}</small></div>
+      <button class="mx" data-act="mini-close" aria-label="Back to the full view" title="Full view">⤢</button></div>
+    <div class="mcount" data-r="count"></div>
+    <div class="mrow"><span data-r="odds"></span><span data-r="timer"></span></div>
+    <div class="mbar"><i data-r="bar"></i></div>
+    <div class="mbtns"><button class="btn" data-act="dec" aria-label="Take one off">−</button><button class="btn primary" data-act="inc">+1</button><button class="btn" data-act="undo" aria-label="Undo">↶</button></div>
+  </div>`;
+}
+function fillLive(root, h) {
+  if (!root || !h) return;
+  const set = (k, v) => { const el = root.querySelector(`[data-r="${k}"]`); if (el) el.textContent = v; };
+  const n = h.count || 0, odds = oddsOf(h), st = odds ? luckStats(h, n) : null;
+  set('count', fmt(n)); set('odds', odds ? '1 / ' + fmt(odds) : ''); set('timer', clock(elapsed(h)));
+  set('phase', (h.phases || []).length ? `Phase ${(h.phases || []).length + 1}` : '');
+  set('luck', st ? (100 * (1 - Math.exp(-st.S))).toFixed(1) + '%' : '');
+  const bar = root.querySelector('[data-r="bar"]'); if (bar) bar.style.width = st ? (Math.min(1, st.E) * 100).toFixed(1) + '%' : '0';
+}
+function syncMini() {
+  const h = currentHunt();
+  for (const root of [location.hash === '#mini' ? $('#view') : null, pip && pip.document.body]) {
+    if (!root) continue;
+    const box = root.querySelector('.mini');
+    if (!box || (box.dataset.hunt || '') !== (h ? h.id : '')) { const host = root.querySelector('#minihost') || root; host.innerHTML = miniHTML(h); }
+    fillLive(root, h);
+  }
+}
+function renderMini() { $('#view').innerHTML = '<div id="minihost"></div>'; syncMini(); }
+async function openMini() {
+  if (!('documentPictureInPicture' in window)) {
+    location.hash = '#mini';
+    toast('Tip: use your window manager’s “Always on top” to keep this window over your game');
+    return;
+  }
+  if (pip) { pip.focus(); return; }
+  try {
+    pip = await documentPictureInPicture.requestWindow({width: 300, height: 340});
+    for (const el of document.querySelectorAll('style, link[rel="stylesheet"]')) pip.document.head.appendChild(el.cloneNode(true));
+    pip.document.body.innerHTML = `<div class="app minipip" data-sky="${esc($('#app').dataset.sky)}"><div class="sky day"></div><div class="sky dusk"></div><div class="sky night"></div><div id="minihost"></div></div>`;
+    pip.document.addEventListener('click', e => {
+      const b = e.target.closest('[data-act]'); if (!b) return;
+      const a = b.dataset.act;
+      if (a === 'inc') bump(1); else if (a === 'dec') bump(-1); else if (a === 'undo') undo(); else if (a === 'mini-close') pip.close();
+    });
+    pip.document.addEventListener('keydown', e => {
+      if (e.ctrlKey || e.metaKey || e.altKey) { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); } return; }
+      if ([' ', '+', '=', 'ArrowUp', 'ArrowRight'].includes(e.key)) { e.preventDefault(); if (!e.repeat) bump(1); }
+      else if (['-', '_', 'ArrowDown', 'ArrowLeft'].includes(e.key)) { e.preventDefault(); if (!e.repeat) bump(-1); }
+    });
+    pip.addEventListener('pagehide', () => { pip = null; });
+    syncMini();
+  } catch (e) { pip = null; location.hash = '#mini'; }
+}
+// OBS overlay: ?overlay&show=sprite,count,odds,timer,phase,luck&theme=glass|plain&align=left|right&scale=1&hunt=<id>
+function renderOverlay() {
+  const id = QS.get('hunt'), h = id && docs.get(id) ? {...docs.get(id), id} : currentHunt();
+  const show = new Set((QS.get('show') || 'sprite,count,odds,timer,phase,luck').split(','));
+  const theme = QS.get('theme') || 'glass', align = QS.get('align') === 'right' ? 'right' : 'left';
+  document.documentElement.style.setProperty('--ovscale', Math.max(.3, Math.min(4, Number(QS.get('scale')) || 1)));
+  if (!h) { $('#view').innerHTML = ''; return; }
+  const box = $('#view').querySelector('.ovcard');
+  if (!box || box.dataset.hunt !== h.id) {
+    const g = GAME[h.game] || GAME.other;
+    $('#view').innerHTML = `<div class="ovcard ov-${esc(theme)} ov-${align}" data-hunt="${esc(h.id)}">
+      ${show.has('sprite') ? orb(h.target, h.spriteF, h.game, 'ovsp') : ''}
+      <div class="ovtext"><div class="ovname">${esc(h.target)}${show.has('game') ? ` <small>${esc(g.name)}</small>` : ''}</div>
+        ${show.has('count') ? '<div class="ovcount" data-r="count"></div>' : ''}
+        <div class="ovmeta">${show.has('odds') ? '<span data-r="odds"></span>' : ''}${show.has('timer') ? '<span data-r="timer"></span>' : ''}${show.has('phase') ? '<span data-r="phase"></span>' : ''}${show.has('luck') ? '<span><span data-r="luck"></span> luck</span>' : ''}</div>
+        ${show.has('luck') ? '<div class="mbar ovbar"><i data-r="bar"></i></div>' : ''}</div></div>`;
+  }
+  fillLive($('#view'), h);
+}
 
 // ---------- trainer stats ----------
 function shinyOdds(x) {
@@ -1882,6 +1999,9 @@ document.addEventListener('click', e => {
     case 'keep-idle': if (h) { patch(h.id, {lastIdle: null}); renderHunt(); } break;
     case 'phase': if (h) phaseForm(h); break;
     case 'fainted': if (h) { const cur = {...docs.get(h.id), id: h.id}; shinyForm({species: h.target, game: h.game, method: h.method, encounters: (h.count || 0) - lastPhaseCount(cur), ball: '', fainted: true}, {kind: 'phase', hunt: cur, count: h.count || 0, timeMs: elapsed(cur)}); } break;
+    case 'mini': openMini(); break;
+    case 'mini-close': location.hash = '#hunt'; break;
+    case 'copy-ov': navigator.clipboard.writeText($('#ovurl').value).then(() => toast('Overlay link copied ✦'), () => { $('#ovurl').select(); }); break;
     case 'vault-kind': vaultKind = b.dataset.v; curBox = 0; render(); break;
     case 'sprite-gender': if (h) { patch(h.id, {spriteF: !h.spriteF}); renderHunt(); } break;
     case 'del-phase': if (h && confirmTwice('Sure?')) { const ph = [...(h.phases || [])]; ph.splice(Number(b.dataset.i), 1); patch(h.id, {phases: ph}); renderHunt(); toast('Phase removed — any shiny from it stays in your boxes'); } break;
@@ -1935,6 +2055,7 @@ document.addEventListener('change', e => {
   if (t.id === 'boxname') { const key = vaultKind === 'fainted' ? 'faintBoxNames' : 'boxNames'; const names = [...(S()[key] || [])]; names[curBox] = t.value.trim(); saveSettings({[key]: names}); }
 });
 document.addEventListener('keydown', e => {
+  if (OVERLAY) return;
   if (e.key === 'Escape' && modalOpen) { closeModal(); return; }
   if (modalOpen || location.hash === '#vault' || location.hash === '#stats') return;
   const tag = (e.target.tagName || '').toLowerCase();
@@ -1949,6 +2070,8 @@ let tick = 0;
 setInterval(() => {
   const h = ready && location.hash !== '#vault' && location.hash !== '#stats' ? currentHunt() : null;
   if (h && $('#timer')) $('#timer').textContent = clock(elapsed(h));
+  if (ready && (pip || location.hash === '#mini')) syncMini();
+  if (ready && OVERLAY) renderOverlay();
   if (++tick % 5 === 0 && checkIdle() && !modalOpen && !editingCount) render();
   if (tick % 30 === 0 && h && !editingCount && $('#togo')) updateCounter(h);
 }, 1000);
