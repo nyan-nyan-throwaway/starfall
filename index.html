@@ -205,6 +205,7 @@ textarea.in{min-height:84px;resize:vertical}
 @media(max-width:600px){.fgrid,.dl{grid-template-columns:minmax(0,1fr)}.ringbox{width:180px;height:180px}.ringbox svg{width:180px;height:180px}.slot .nm{display:none}.slot .g{top:2px;right:4px;font-size:11px}.plus{width:150px}}
 @media(hover:none) and (pointer:coarse){.kbd{display:none}}
 @media(prefers-reduced-motion:reduce){.gcore{animation:none}.sky.stars .tw{animation:none;opacity:.7}.app,.app *,.sky{transition:none!important}}
+[hidden]{display:none!important}
 </style>
 </head>
 <body>
@@ -287,14 +288,19 @@ const GAMES = [
   {id:'other',name:'Other game',                   gen:0, base:0,    charm:0, masuda:0, color:'#D9CCFF'}
 ];
 const GAME = Object.fromEntries(GAMES.map(g => [g.id, g]));
-// methods: std = odds come from the game (base + charm), masuda adds rolls; others need odds typed in
+// methods: g = the games that have it (none = every game); odds are worked out in autoP()
 const METHODS = [
-  {n:'Random encounters', std:true}, {n:'Soft resets', std:true}, {n:'Masuda method', std:true, masuda:true},
-  {n:'Chain fishing'}, {n:'Poké Radar'}, {n:'DexNav'}, {n:'Horde encounters'}, {n:'Friend Safari'},
-  {n:'SOS chaining'}, {n:'Catch combo'}, {n:'Dynamax Adventures'}, {n:'Mass outbreak'}, {n:'Sandwich / Sparkling Power'},
-  {n:'Egg (other)', std:true}, {n:'Raid'}, {n:'Event / gift'}, {n:'Trade'}, {n:'Other'}
+  {n:'Random encounters'}, {n:'Soft resets'},
+  {n:'Masuda method', ok: g => g.masuda > 0}, {n:'Egg (other)', not:['lgpe', 'pla']}, {n:'Breeding with a shiny parent', g:['gsc']},
+  {n:'Chain fishing', g:['xy', 'oras']}, {n:'Poké Radar', g:['dppt', 'xy', 'bdsp']}, {n:'DexNav', g:['oras']},
+  {n:'Horde encounters', g:['xy', 'oras']}, {n:'Friend Safari', g:['xy']}, {n:'SOS chaining', g:['sm', 'usum']}, {n:'Ultra Wormholes', g:['usum']},
+  {n:'Catch combo', g:['lgpe']}, {n:'Number battled (Brilliant aura)', g:['swsh']}, {n:'Dynamax Adventures', g:['swsh']},
+  {n:'Mass outbreak', g:['pla', 'sv']}, {n:'Massive mass outbreak', g:['pla']}, {n:'Sandwich / Sparkling Power', g:['sv']},
+  {n:'Raid', g:['swsh', 'sv']}, {n:'Event / gift'}, {n:'Trade'}, {n:'Other'}
 ];
 const METHOD = Object.fromEntries(METHODS.map(m => [m.n, m]));
+const methodOk = (m, g) => !!m && (g.id === 'other' || ((!m.g || m.g.includes(g.id)) && !(m.not || []).includes(g.id) && (!m.ok || m.ok(g))));
+const methodsFor = gid => METHODS.filter(m => methodOk(m, GAME[gid] || GAME.other));
 const BALLS = ['Poké Ball','Great Ball','Ultra Ball','Master Ball','Premier Ball','Luxury Ball','Heal Ball','Net Ball','Dive Ball','Nest Ball','Repeat Ball','Timer Ball','Quick Ball','Dusk Ball','Cherish Ball','Friend Ball','Level Ball','Lure Ball','Heavy Ball','Love Ball','Fast Ball','Moon Ball','Dream Ball','Beast Ball','Safari Ball','Sport Ball','Park Ball','Strange Ball','Other'];
 const NATURES = ['Hardy','Lonely','Brave','Adamant','Naughty','Bold','Docile','Relaxed','Impish','Lax','Timid','Hasty','Serious','Jolly','Naive','Modest','Mild','Quiet','Bashful','Rash','Calm','Gentle','Sassy','Careful','Quirky'];
 const GENDERS = [['','Unknown'],['m','Male ♂'],['f','Female ♀'],['n','Genderless']];
@@ -313,22 +319,98 @@ const filt = {q:'', game:'', ball:'', method:'', gender:''};
 const S = () => Object.assign({sky:'auto', colorByGame:true, guardMs:200, activeHunt:null, boxNames:[], idleMin:5, autoStart:true, spriteStyle:'game', animated:true, cries:true, cryVolume:60}, docs.get('settings') || {});
 const hunts = () => [...docs.entries()].filter(([id]) => id.startsWith('h_')).map(([id, d]) => ({...d, id}));
 const shinies = () => [...docs.entries()].filter(([id]) => id.startsWith('s_')).map(([id, d]) => ({...d, id}));
-const activeHunts = () => hunts().filter(h => h.status !== 'done').sort((a, b) => (a.created || 0) - (b.created || 0));
+const activeHunts = () => hunts().filter(h => h.status !== 'done' && h.status !== 'failed').sort((a, b) => (a.created || 0) - (b.created || 0));
 const newId = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
 // ---------- odds ----------
-function oddsOf(h) {
-  const m = METHOD[h.method];
-  const g = GAME[h.game];
-  if (h.customOdds > 0) return h.customOdds;
-  if (!m || !m.std || !g || !g.base) return null;
-  let rolls = 1;
-  if (h.charm && g.charm) rolls += g.charm;
-  if (m.masuda && g.masuda) rolls += g.masuda;
-  return 1 / (1 - Math.pow(1 - 1 / g.base, rolls));
+// Everything is worked out from the game, the method, the Shiny Charm and the hunt's chain / bonuses.
+// A "roll" is one 1-in-base check; more rolls = better odds: p = 1 - (1 - 1/base)^rolls.
+const pr = (base, rolls) => 1 - Math.pow(1 - 1 / base, rolls);
+const BEST = {chain: 1e9, sl: 999, kos: 999};
+// chain methods: the count since the chain started is the chain; "Chain broke" starts it again
+function chainKind(h) {
+  const g = (GAME[h.game] || GAME.other).id;
+  switch (h.method) {
+    case 'Chain fishing': return {cap: 20, lbl: 'Chain', btn: 'Chain broke', form: 'Current fishing chain'};
+    case 'Poké Radar': return {cap: 40, lbl: 'Chain', btn: 'Chain broke', form: 'Current Radar chain'};
+    case 'SOS chaining': return {cap: 31, lbl: 'Chain', btn: 'Chain broke', form: 'Current SOS chain'};
+    case 'Catch combo': return {cap: 31, lbl: 'Combo', btn: 'Combo broke', form: 'Current catch combo'};
+    case 'Mass outbreak': return g === 'sv' ? {cap: 60, lbl: 'Cleared', btn: 'New outbreak', form: 'Pokémon already beaten in this outbreak'} : null;
+  }
+  return null;
 }
-const luck = (n, odds) => 1 - Math.pow(1 - 1 / odds, n);
-const toReach = (target, odds) => Math.ceil(Math.log(1 - target) / Math.log(1 - 1 / odds));
+const charmIgnored = h => ['Poké Radar', 'Raid', 'Breeding with a shiny parent'].includes(h.method) || (h.game === 'bdsp' && !['Masuda method', 'Egg (other)'].includes(h.method));
+function stateAt(h, n) { return {chain: Math.max(0, n - (h.chainStart || 0)), sl: Math.min(999, (Number(h.searchLevel) || 0) + n), kos: (Number(h.startKOs) || 0) + n}; }
+function autoP(h, st) {
+  const g = GAME[h.game] || GAME.other, m = METHOD[h.method];
+  if (!g.base || !methodOk(m, g)) return null;
+  const B = g.base, c = h.charm && g.charm && !charmIgnored(h) ? g.charm : 0, ch = st.chain;
+  const sp = g.id === 'sv' ? Math.max(0, Math.min(3, Number(h.sparkle) || 0)) : 0;
+  const rs = g.id === 'pla' ? ({'10': 1, perfect: 3}[h.research] || 0) : 0;
+  const lure = g.id === 'lgpe' && h.lure ? 1 : 0;
+  switch (m.n) {
+    case 'Random encounters': case 'Soft resets': return pr(B, 1 + c + sp + rs + lure);
+    case 'Masuda method': return pr(B, 1 + c + g.masuda);
+    case 'Egg (other)': return pr(B, 1 + c);
+    case 'Breeding with a shiny parent': return 1 / 64;
+    case 'Chain fishing': return pr(B, 1 + c + 2 * Math.min(ch, 20));
+    case 'Poké Radar': { const k = Math.min(ch, 40), d = g.id === 'dppt' ? 8200 - 200 * k : 4100 - 100 * k; return Math.ceil(65535 / d) / 65536; }
+    case 'DexNav': {
+      const sl = st.sl, t = (Math.min(sl, 100) * 6 + Math.max(0, Math.min(sl, 200) - 100) * 2 + Math.max(0, sl - 200)) / 100;
+      const pf = Math.ceil(t) / 10000;
+      return 1 - Math.pow(1 - pf, 1 + c + 0.16) * Math.pow(1 - 1 / B, 1 + c);
+    }
+    case 'Horde encounters': return pr(B, 5 * (1 + c));
+    case 'Friend Safari': return pr(B, 5 + c);
+    case 'SOS chaining': return pr(B, 1 + c + (ch >= 31 ? 12 : ch >= 21 ? 8 : ch >= 11 ? 4 : 0));
+    case 'Catch combo': return pr(B, 1 + c + lure + (ch >= 31 ? 11 : ch >= 21 ? 7 : ch >= 11 ? 3 : 0));
+    case 'Number battled (Brilliant aura)': { const k = st.kos; return pr(B, 1 + c + (k >= 500 ? 6 : k >= 300 ? 5 : k >= 200 ? 4 : k >= 100 ? 3 : k >= 50 ? 2 : k >= 1 ? 1 : 0)); }
+    case 'Dynamax Adventures': return c ? 1 / 100 : 1 / 300;
+    case 'Mass outbreak': return g.id === 'pla' ? pr(B, 1 + c + 25 + rs) : pr(B, 1 + c + sp + (ch >= 60 ? 2 : ch >= 30 ? 1 : 0));
+    case 'Massive mass outbreak': return pr(B, 1 + c + 12 + rs);
+    case 'Sandwich / Sparkling Power': return pr(B, 1 + c + sp);
+    case 'Raid': return 1 / B;
+  }
+  return null;   // Ultra Wormholes, events, trades, "Other": type your own
+}
+const hasAuto = h => autoP(h, BEST) != null;
+function pFor(h, st) {
+  const own = h.customOdds > 0 ? 1 / h.customOdds : null;
+  if (h.useCustom && own) return own;
+  const a = autoP(h, st);
+  return a == null ? own : a;
+}
+const pAt = (h, n) => pFor(h, stateAt(h, n));
+function oddsOf(h, n) { const p = pAt(h, n ?? (h.count || 0)); return p ? 1 / p : null; }
+const bestOdds = h => { const p = pFor(h, BEST); return p ? 1 / p : null; };
+const flat = h => pAt(h, 0) === pFor(h, BEST);
+// S = -ln(chance of no shiny yet), E = expected shinies so far, both summed encounter by encounter
+function luckStats(h, n) {
+  const p0 = pAt(h, 0); if (!p0) return null;
+  if (flat(h)) return {S: -n * Math.log1p(-p0), E: n * p0};
+  let S = 0, E = 0;
+  for (let i = 0; i < n; i++) { const p = pAt(h, i); S -= Math.log1p(-p); E += p; }
+  return {S, E};
+}
+// encounters still to go before `target` of hunters would have found it
+function moreTo(target, h, n, S) {
+  const goal = -Math.log1p(-target); if (S >= goal) return 0;
+  if (flat(h)) return Math.max(0, Math.ceil(goal / -Math.log1p(-pAt(h, 0))) - n);
+  let i = n, s = S;
+  while (s < goal && i < n + 5e6) { s -= Math.log1p(-pAt(h, i)); i++; }
+  return i - n;
+}
+// one line under the odds: what the chain / bonus is doing
+function oddsHint(h) {
+  if (h.useCustom && h.customOdds > 0) return 'Your own odds';
+  if (!hasAuto(h)) return '';
+  const n = h.count || 0, st = stateAt(h, n), ck = chainKind(h), best = bestOdds(h), now = oddsOf(h);
+  const atBest = Math.abs(now - best) < .05;
+  if (ck) return `${ck.lbl} ${fmt(st.chain)}${atBest ? ' · best odds ✦' : ` · best 1 / ${fmt(best)} at ${ck.cap}`}`;
+  if (h.method === 'DexNav') return `Search level ${fmt(st.sl)}${atBest ? ' · best odds ✦' : ''}`;
+  if (h.method === 'Number battled (Brilliant aura)') return `${fmt(st.kos)} battled${atBest ? ' · best odds ✦' : ` · best 1 / ${fmt(best)} at 500`}`;
+  return '';
+}
 const fmt = n => Math.round(n).toLocaleString();
 
 // ---------- timer ----------
@@ -417,6 +499,11 @@ const DBX = {
     PROOF.queueAll();
     this.persist();
   },
+  redownload() { this.cursor = ''; this.revs = {}; this.firstSync = true; this.persist(); return this.sync(); },
+  async remoteCount() {
+    try { const r = await this.rpc('files/list_folder', {path: '/docs', recursive: false, limit: 2000}); return {n: r.entries.filter(e => /\.json$/.test(e.name)).length, more: r.has_more}; }
+    catch (e) { if (/not_found/.test(e.summary)) return {n: 0}; return {err: e.message}; }
+  },
   disconnect() { this.tok = null; this.cursor = ''; this.revs = {}; this.dirty.clear(); this.persist(); },
   async token() {
     if (this.tok.exp - Date.now() > 60000) return this.tok.access;
@@ -469,7 +556,8 @@ const DBX = {
       for (const e of res.entries) {
         const m = /^([hs]_[A-Za-z0-9_-]{1,64}|settings)\.json$/.exec(e.name); if (!m) continue;
         const id = m[1];
-        if (this.dirty.has(id) || countTimers.has(id)) continue;      // our own newer change wins
+        if (countTimers.has(id) || (this.dirty.has(id) && !this.taking)) continue;      // our own newer change wins
+        if (this.taking && e['.tag'] === 'file') this.dirty.delete(id);
         if (e['.tag'] === 'deleted') { if (docs.has(id)) { docs.delete(id); changed = true; } delete this.revs[id]; continue; }
         if (e['.tag'] !== 'file' || this.revs[id] === e.rev) continue;
         const r = await this.content('files/download', {path: e.path_lower});
@@ -485,7 +573,7 @@ const DBX = {
     if (!this.connected || this.busy || !navigator.onLine) return;
     this.busy = true;
     try {
-      if (this.firstSync) { this.firstSync = false; await this.pull(); }   // Dropbox's copies win on first connect
+      if (this.firstSync) { this.firstSync = false; this.taking = true; try { await this.pull(); } finally { this.taking = false; } }   // Dropbox's copies win on first connect
       await this.push(); await PROOF.sync(); await this.pull();
       this.last = Date.now(); this.error = ''; this.persist();
       if ($('#status').dataset.dbx) { setStatus(''); delete $('#status').dataset.dbx; }
@@ -756,7 +844,7 @@ function renderHunt() {
     </section>
     <aside class="side">
       <div class="two">
-        <div class="card"><div class="lbl">Odds</div><div class="big">${odds ? '1 / ' + fmt(odds) : 'Not set'}</div></div>
+        <div class="card"><div class="lbl">Odds</div><div class="big" id="oddsval">${odds ? '1 / ' + fmt(odds) : 'Not set'}</div><div class="hint" id="oddshint" style="margin:2px 0 0"></div>${chainKind(h) && hasAuto(h) && !(h.useCustom && h.customOdds > 0) ? `<button class="btn" data-act="chain-break" style="min-height:32px;padding:4px 12px;margin-top:6px;font-size:13px">${chainKind(h).btn}</button>` : ''}</div>
         <div class="card timercard">
           <div class="lbl" id="timerstate">${h.runningSince ? 'Hunt time' : 'Hunt time (paused)'}</div>
           <div class="big" id="timer">${clock(elapsed(h))}</div>
@@ -775,6 +863,9 @@ function renderHunt() {
         <div><span>Game</span><span>${esc(g.name)}</span></div>
         <div><span>Method</span><span>${esc(h.method)}</span></div>
         <div><span>Shiny Charm</span><span>${!g.charm && g.id !== 'other' ? 'Not in this game' : h.charm ? 'Yes' : 'No'}</span></div>
+        ${h.game === 'sv' && h.sparkle > 0 ? `<div><span>Sparkling Power</span><span>Level ${esc(h.sparkle)}</span></div>` : ''}
+        ${h.game === 'pla' && h.research ? `<div><span>Research</span><span>${h.research === 'perfect' ? 'Perfect' : 'Level 10'}</span></div>` : ''}
+        ${h.game === 'lgpe' && h.lure ? `<div><span>Lure</span><span>Active</span></div>` : ''}
         <div><span>Started</span><span>${esc(started)}</span></div>
       </div>
       <button class="btn primary" data-act="found">✦ Found it!</button>
@@ -797,21 +888,25 @@ function updateCounter(h) {
   $('#undo').disabled = !undoStack.some(u => u.id === h.id);
   const np = (h.phases || []).length;
   $('#phaseline').textContent = np ? `On phase ${np + 1} · ${fmt(n - lastPhaseCount(h))} since the last one` : '';
+  const ov = $('#oddsval'), oh = $('#oddshint');
+  if (ov) ov.textContent = odds ? '1 / ' + fmt(odds) : 'Not set';
+  if (oh) oh.textContent = oddsHint(h);
   if (!odds) {
     $('#ring').setAttribute('stroke-dasharray', '0 590.6'); $('#bar').style.width = '0';
-    $('#luck').textContent = 'Set the odds in “Edit hunt” to see your luck'; $('#ofodds').textContent = '';
-    $('#togo').textContent = 'Add this method’s odds to see how far you have left.';
+    $('#luck').textContent = 'Type your odds in “Edit hunt” to see your luck'; $('#ofodds').textContent = '';
+    $('#togo').textContent = 'Starfall can’t work out the odds for this method by itself — add them in “Edit hunt”.';
     return;
   }
-  const frac = Math.min(1, n / odds), p = luck(n, odds);
+  const {S, E} = luckStats(h, n), p = 1 - Math.exp(-S), frac = Math.min(1, E);
   $('#ring').setAttribute('stroke-dasharray', (frac * 590.6).toFixed(1) + ' 590.6');
   $('#bar').style.width = (frac * 100).toFixed(1) + '%';
   $('#luck').textContent = (p * 100).toFixed(1) + '% of hunters would have found it by now';
-  $('#ofodds').textContent = fmt(n) + ' / ' + fmt(odds);
-  const more50 = Math.max(0, toReach(.5, odds) - n), more90 = Math.max(0, toReach(.9, odds) - n);
+  $('#ofodds').textContent = flat(h) ? fmt(n) + ' / ' + fmt(odds) : fmt(n) + ' encounters';
+  const more50 = moreTo(.5, h, n, S), more90 = moreTo(.9, h, n, S);
   let txt = more90 === 0
     ? 'You’re past 90% odds — this one is overdue. Keep going, it’s coming!'
     : (more50 > 0 ? `${fmt(more50)} more to reach 50% odds, ` : 'Past 50% odds! ') + `${fmt(more90)} more to reach 90%.`;
+  if (!flat(h) && more90 > 0) txt += ' (Counting on your chain or bonus carrying on.)';
   const ms = elapsed(h);
   if (ms >= 120000 && n > 0 && more90 > 0) {
     const pace = n / (ms / 3600000);
@@ -951,19 +1046,27 @@ function closeModal(reopening) { const o = $('#overlay'); if (o) o.remove(); mod
 function huntForm(h) {
   const isNew = !h;
   h = h || {target:'', game:'swsh', method:'Random encounters', charm:false, customOdds:0, count:0};
+  const chainNow = Math.max(0, (h.count || 0) - (h.chainStart || 0));
   openModal(`<h2>${isNew ? 'New hunt' : 'Edit hunt'}</h2>
   <form id="hf"><div class="fgrid">
     <div class="full prevrow"><label class="f">Target Pokémon<input class="in" name="target" required maxlength="40" list="hlist" autocomplete="off" value="${esc(h.target)}" placeholder="e.g. Ralts"></label><div class="sprprev" id="hprev"></div></div>
     <datalist id="hlist">${nameOptions()}</datalist>
     <label class="f">Game<select class="in" name="game">${gameOpts(h.game)}</select></label>
-    <label class="f">Method<select class="in" name="method">${opts(METHODS.map(m => m.n), h.method)}</select></label>
+    <label class="f">Method<select class="in" name="method"></select></label>
     <label class="check full"><input type="checkbox" name="charm"${h.charm ? ' checked' : ''}> I have the Shiny Charm</label>
-    <label class="f"><span id="oddslbl">Custom odds (optional)</span><input class="in" name="customOdds" type="number" min="1" step="1" placeholder="1 in …" value="${h.customOdds > 0 ? h.customOdds : ''}"></label>
+    <label class="f full" data-bx="chain"><span id="chainlbl">Current chain</span><input class="in" name="chainNow" type="number" min="0" value="${chainNow}"></label>
+    <label class="check full" data-bx="lure"><input type="checkbox" name="lure"${h.lure ? ' checked' : ''}> A Lure is active</label>
+    <label class="f full" data-bx="sparkle">Sparkling Power<select class="in" name="sparkle">${opts([['0', 'None'], ['1', 'Level 1'], ['2', 'Level 2'], ['3', 'Level 3']], String(h.sparkle || 0))}</select></label>
+    <label class="f full" data-bx="research">Pokédex research for this Pokémon<select class="in" name="research">${opts([['', 'Below level 10'], ['10', 'Research level 10'], ['perfect', 'Perfect (all tasks done)']], h.research || '')}</select></label>
+    <label class="f full" data-bx="sl">Search level before this hunt<input class="in" name="searchLevel" type="number" min="0" max="999" value="${Number(h.searchLevel) || 0}"></label>
+    <label class="f full" data-bx="kos">Number battled before this hunt<input class="in" name="startKOs" type="number" min="0" value="${Number(h.startKOs) || 0}"></label>
+    <label class="check full" data-bx="own"><input type="checkbox" name="useCustom"${h.useCustom ? ' checked' : ''}> Use my own odds instead</label>
+    <label class="f" data-bx="odds"><span id="oddslbl">Your odds (1 in …)</span><input class="in" name="customOdds" type="number" min="1" step="1" placeholder="1 in …" value="${h.customOdds > 0 ? h.customOdds : ''}"></label>
     ${isNew ? `<label class="f">Starting count<input class="in" name="count" type="number" min="0" value="0"></label>` : '<div></div>'}
     <div class="f full"><span class="lbl" style="font-weight:600">Time spent so far</span><div class="two">
       <label class="f"><input class="in" name="th" type="number" min="0" value="${Math.floor(elapsed(h) / 3600000)}" aria-label="Hours"><span>hours</span></label>
       <label class="f"><input class="in" name="tm" type="number" min="0" max="59" value="${Math.floor(elapsed(h) % 3600000 / 60000)}" aria-label="Minutes"><span>minutes</span></label></div></div>
-    <div class="full"><div class="lbl">Your odds</div><div class="oddsprev" id="oddsprev"></div><div class="err" id="hferr"></div></div>
+    <div class="full"><div class="lbl">Your odds</div><div class="oddsprev" id="oddsprev"></div><div class="hint" id="oddsnote" style="margin-top:4px"></div><div class="err" id="hferr"></div></div>
   </div>
   <div class="mfoot">
     ${isNew ? '' : '<button type="button" class="btn danger" data-act="del-hunt">Delete hunt</button>'}
@@ -971,17 +1074,47 @@ function huntForm(h) {
     <button class="btn primary">${isNew ? 'Start hunting' : 'Save'}</button>
   </div></form>`, ov => {
     const f = ov.querySelector('#hf');
-    const read = () => ({target: f.target.value.trim(), game: f.game.value, method: f.method.value, charm: f.charm.checked, customOdds: Math.floor(Number(f.customOdds.value)) || 0});
+    const fillMethods = keep => {
+      const list = methodsFor(f.game.value).map(m => m.n);
+      const cur = list.includes(keep) ? keep : (METHOD[keep] && keep) ? 'Random encounters' : keep;
+      f.method.innerHTML = opts(list.includes(cur) ? list : [cur, ...list].filter(Boolean), cur);
+    };
+    fillMethods(h.method);
+    const num = (v, max) => Math.max(0, Math.min(max || 1e9, Math.floor(Number(v)) || 0));
+    const startCount = () => isNew ? num(f.count.value) : (docs.get(h.id) || h).count || 0;
+    const read = () => {
+      const v = {target: f.target.value.trim(), game: f.game.value, method: f.method.value, charm: f.charm.checked, customOdds: num(f.customOdds.value),
+        useCustom: f.useCustom.checked, lure: f.lure.checked, sparkle: num(f.sparkle.value, 3), research: f.research.value,
+        searchLevel: num(f.searchLevel.value, 999), startKOs: num(f.startKOs.value)};
+      v.count = startCount();
+      v.chainStart = chainKind(v) ? v.count - num(f.chainNow.value) : (h.chainStart || 0);
+      return v;
+    };
+    const show = (k, on) => { const el = ov.querySelector(`[data-bx="${k}"]`); el.hidden = !on; };
     const upd = () => {
-      const v = read(), g = GAME[v.game], m = METHOD[v.method];
+      const v = read(), g = GAME[v.game], ck = chainKind(v), auto = hasAuto(v), M = v.method;
       f.charm.disabled = !g.charm && g.id !== 'other';
       if (f.charm.disabled) f.charm.checked = false;
-      const needs = !m.std || !g.base;
-      ov.querySelector('#oddslbl').textContent = needs ? 'Odds for this method (1 in …)' : 'Custom odds (optional)';
-      const o = oddsOf(read());
-      ov.querySelector('#oddsprev').textContent = o ? `1 / ${fmt(o)}` : 'Type the odds for this method';
-      ov.querySelector('#hferr').textContent = m.masuda && g.base && !g.masuda ? 'This game has no breeding bonus, so these are full odds.' : '';
+      show('chain', !!ck); if (ck) ov.querySelector('#chainlbl').textContent = ck.form;
+      show('lure', g.id === 'lgpe' && ['Random encounters', 'Catch combo'].includes(M));
+      show('sparkle', g.id === 'sv' && ['Random encounters', 'Mass outbreak', 'Sandwich / Sparkling Power'].includes(M));
+      show('research', g.id === 'pla' && ['Random encounters', 'Mass outbreak', 'Massive mass outbreak'].includes(M));
+      show('sl', M === 'DexNav'); show('kos', M === 'Number battled (Brilliant aura)');
+      show('own', auto); show('odds', !auto || v.useCustom);
+      ov.querySelector('#oddslbl').textContent = auto ? 'Your own odds (1 in …)' : 'Odds for this method (1 in …)';
+      const o = oddsOf(v), b = bestOdds(v);
+      ov.querySelector('#oddsprev').textContent = !o ? 'Type the odds for this method'
+        : `1 / ${fmt(o)}` + (b && Math.abs(b - o) > .05 ? ` now · up to 1 / ${fmt(b)}` : '');
+      const notes = [];
+      if (auto && !v.useCustom) notes.push('Worked out for you from the game, method and Shiny Charm.');
+      if (v.charm && g.charm && charmIgnored(v) && auto && !v.useCustom) notes.push(g.id === 'bdsp' ? 'In BD/SP the Shiny Charm only helps with eggs.' : 'The Shiny Charm doesn’t change these odds.');
+      if (ck && auto && !v.useCustom) notes.push(`Your chain is counted from your encounters — press “${ck.btn}” on the hunt when it breaks.`);
+      if (M === 'DexNav') notes.push('The search level goes up with every encounter you count.');
+      if (M === 'Number battled (Brilliant aura)') notes.push('The number battled goes up with every encounter you count.');
+      if (!auto && g.base && M === 'Ultra Wormholes') notes.push('Ultra Wormhole odds depend on the distance travelled, so type yours in.');
+      ov.querySelector('#oddsnote').textContent = notes.join(' ');
     };
+    f.game.addEventListener('change', () => fillMethods(f.method.value));
     f.addEventListener('input', upd); f.addEventListener('change', upd); upd();
     const hp = livePreview(f.target, ov.querySelector('#hprev'), null, () => f.game.value);
     f.game.addEventListener('change', hp);
@@ -991,10 +1124,11 @@ function huntForm(h) {
       const tms = ((Math.max(0, Math.floor(Number(f.th.value)) || 0) * 60) + Math.max(0, Math.floor(Number(f.tm.value)) || 0)) * 60000;
       if (isNew) {
         const id = newId('h_');
-        put(id, {...v, count: Math.max(0, Math.floor(Number(f.count.value)) || 0), status: 'active', created: Date.now(), timeMs: tms, runningSince: null, phases: []});
+        put(id, {...v, status: 'active', created: Date.now(), timeMs: tms, runningSince: null, phases: []});
         saveSettings({activeHunt: id});
       } else {
         const cur = docs.get(h.id), timeChanged = Math.floor(elapsed(cur) / 60000) !== Math.floor(tms / 60000);
+        delete v.count;
         put(h.id, {...cur, ...v, updated: Date.now(), ...(timeChanged ? {timeMs: tms, runningSince: cur.runningSince ? Date.now() : null} : {})});
       }
       closeModal(); render();
@@ -1174,6 +1308,7 @@ function viewShiny(id, tab) {
     if (x.nature) parts.push(`<b>${esc(x.nature)}</b> nature.`);
     parts.push(`Met${x.location ? ` at <b>${esc(x.location)}</b>` : ''}${x.metLevel ? ` at Lv. ${esc(x.metLevel)}` : ''} in <b>${esc(g.name)}</b>${x.date ? `, on ${esc(dateStr(x.date))}` : ''}.`);
     if (x.encounters !== '' && x.encounters != null) parts.push(`Shiny after <b>${fmt(x.encounters)}</b> encounter${x.encounters == 1 ? '' : 's'}${x.timeMs > 0 ? ` and ${esc(dur(x.timeMs))} of hunting` : ''}${x.method ? ` (${esc(x.method)})` : ''}.`);
+    if (x.evolved) parts.push('Evolved after it was caught.');
     if (x.phaseOf) parts.push(`Found as a phase while hunting ${esc((hunt || {}).target || 'another Pokémon')}.`);
     else if (hunt) parts.push(`The target of a ${esc(hunt.target)} hunt.`);
     body = `<div class="memo">${parts.join(' ')}</div>
@@ -1271,7 +1406,8 @@ function settingsModal() {
   </div>
   <div class="lbl" style="margin-top:6px">Dropbox sync — shares everything with Starfall on your computers</div>
   ${DBX.connected ? `<p class="hint" style="margin:4px 0">Connected${DBX.last ? ' · last synced ' + esc(new Date(DBX.last).toLocaleTimeString()) : ''}${DBX.error ? ' · ' + esc(DBX.error) : ''}</p>
-  <div class="btnrow" style="justify-content:flex-start"><button class="btn" data-act="dbx-sync">Sync now</button><button class="btn danger" data-act="dbx-off">Disconnect</button></div>`
+  <p class="hint" id="dbxcount" style="margin:4px 0">Checking what’s in Dropbox…</p>
+  <div class="btnrow" style="justify-content:flex-start"><button class="btn" data-act="dbx-sync">Sync now</button><button class="btn" data-act="dbx-redo">Re-download everything from Dropbox</button><button class="btn danger" data-act="dbx-off">Disconnect</button></div>`
   : `<p class="hint" style="margin:4px 0">Paste the App key of your Dropbox app (see the README for the 2-minute setup), then connect.</p>
   <div class="btnrow" style="justify-content:flex-start"><input class="in" id="dbxkey" placeholder="Dropbox App key" value="${esc(DBX.key)}" style="flex:1" autocapitalize="off" autocomplete="off"><button class="btn primary" data-act="dbx-on">Connect</button></div>
   <p class="hint" style="margin:4px 0">Redirect URI to add in your Dropbox app: <b>${esc(DBX.redirectUri())}</b></p>`}
@@ -1279,6 +1415,7 @@ function settingsModal() {
   <div class="btnrow" style="justify-content:flex-start;margin:8px 0 4px">
     <button class="btn" data-act="export">Save a backup file (.json)</button>
     <label class="btn" style="display:inline-flex;align-items:center">Restore from a .json backup<input type="file" id="importfile" accept="application/json,.json" hidden></label>
+    <label class="btn" style="display:inline-flex;align-items:center">Import from another tracker (.csv)<input type="file" id="csvfile" accept=".csv,text/csv,text/plain" hidden></label>
   </div>
   <p class="hint" style="margin:2px 0 6px">${matchMedia('(display-mode: standalone)').matches ? '' : 'Tip: add Starfall to your home screen (Share → Add to Home Screen on iPhone, ⋮ → Install app on Android) so it opens like an app and works offline.'}</p>
   <div id="bkout"></div>
@@ -1293,6 +1430,12 @@ function settingsModal() {
     ov.querySelector('#cryvol').addEventListener('change', e => saveSettings({cryVolume: Number(e.target.value)}));
     ov.querySelector('#autostart').addEventListener('change', e => saveSettings({autoStart: e.target.checked}));
     ov.querySelector('#importfile').addEventListener('change', e => importBackup(e.target.files[0]));
+    ov.querySelector('#csvfile').addEventListener('change', e => importCSV(e.target.files[0]));
+    const dc = ov.querySelector('#dbxcount');
+    if (dc) DBX.remoteCount().then(r => { if (!dc.isConnected) return;
+      dc.textContent = r.err ? 'Couldn’t look in Dropbox: ' + r.err
+        : r.n ? `Dropbox has ${fmt(r.n)}${r.more ? '+' : ''} Starfall entries · this phone has ${fmt(docs.size)}.`
+        : 'Dropbox has no Starfall entries yet. On your computer, set ⚙ Settings → Data folder to ~/Dropbox/Apps/<your Dropbox app’s name> so both use the same folder.'; });
   });
 }
 function backupJson() {
@@ -1311,6 +1454,158 @@ async function loadSnapshots() {
     box.innerHTML = list.length ? `<details><summary class="hint" style="cursor:pointer">Snapshots (${list.length})</summary><div class="rows" style="margin-top:6px">${list.slice(0, 40).map(x => `<div><span>${esc(new Date(x.time * 1000).toLocaleString())} · ${esc(x.name.replace(/^.*-(auto|manual|before-restore)\.zip$/, '$1'))}</span><span>${INFO.local ? `<button class="btn" style="min-height:34px;padding:4px 12px" data-act="restore-snap" data-id="${esc(x.name)}">Restore</button>` : ''}</span></div>`).join('')}</div></details>` : '';
   } catch (e) {}
 }
+// ---------- import from another tracker (.csv) ----------
+function parseCSV(text) {
+  text = text.replace(/^﻿/, '');
+  const rows = []; let row = [], cell = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (q) { if (ch === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += ch; continue; }
+    if (ch === '"') q = true;
+    else if (ch === ',' || ch === ';' && !text.slice(0, 2000).includes(',')) { row.push(cell); cell = ''; }
+    else if (ch === '\n' || ch === '\r') { if (ch === '\r' && text[i + 1] === '\n') i++; row.push(cell); cell = ''; if (row.some(c => c.trim())) rows.push(row); row = []; }
+    else cell += ch;
+  }
+  row.push(cell); if (row.some(c => c.trim())) rows.push(row);
+  return rows;
+}
+const CSV_COLS = {
+  species: ['pokemon', 'species', 'name', 'target'], nickname: ['nickname', 'nick'], status: ['status', 'state', 'result'],
+  game: ['game', 'version', 'gamename'], method: ['method', 'huntmethod', 'huntingmethod'], charm: ['shinycharm', 'charm'],
+  encounters: ['encounters', 'count', 'counter', 'resets', 'eggs', 'checks', 'encountercount'], time: ['time', 'hunttime', 'duration', 'timespent'],
+  started: ['started', 'startdate', 'start', 'datestarted'], date: ['foundended', 'found', 'date', 'datecaught', 'caught', 'ended', 'enddate', 'datefound', 'caughton'],
+  gender: ['gender', 'sex'], ball: ['pokeball', 'ball', 'caughtin'], nature: ['nature'], ability: ['ability'], level: ['level', 'currentlevel'],
+  metLevel: ['levelmet', 'metlevel', 'metatlevel'], location: ['metat', 'metlocation', 'location', 'route', 'area'],
+  ribbons: ['ribbonsmarks', 'ribbons', 'marks', 'ribbon'], evolved: ['evolved'], vod: ['vodlink', 'vod', 'video', 'videolink', 'clip'],
+  notes: ['notes', 'note', 'comments'], ot: ['ot', 'originaltrainer', 'trainer'], tid: ['tid', 'id', 'idno', 'trainerid']
+};
+const CSV_GAMES = {gsc: ['gold', 'silver', 'crystal', 'gsc', 'goldsilvercrystal', 'goldsilver'], rse: ['ruby', 'sapphire', 'emerald', 'rse', 'rubysapphire', 'rubysapphireemerald'],
+  frlg: ['firered', 'leafgreen', 'frlg', 'fireredleafgreen'], dppt: ['diamond', 'pearl', 'platinum', 'dppt', 'dp', 'diamondpearl', 'diamondpearlplatinum'],
+  hgss: ['heartgold', 'soulsilver', 'hgss', 'heartgoldsoulsilver'], bw: ['black', 'white', 'bw', 'blackwhite'], b2w2: ['black2', 'white2', 'b2w2', 'black2white2'],
+  xy: ['x', 'y', 'xy'], oras: ['omegaruby', 'alphasapphire', 'oras', 'omegarubyalphasapphire'], sm: ['sun', 'moon', 'sm', 'sunmoon'],
+  usum: ['ultrasun', 'ultramoon', 'usum', 'ultrasunultramoon'], lgpe: ['letsgopikachu', 'letsgoeevee', 'lgpe', 'letsgo', 'letsgopikachueevee', 'lgp', 'lge'],
+  swsh: ['sword', 'shield', 'swsh', 'swordshield'], bdsp: ['brilliantdiamond', 'shiningpearl', 'bdsp', 'brilliantdiamondshiningpearl'],
+  pla: ['legendsarceus', 'arceus', 'pla', 'la'], sv: ['scarlet', 'violet', 'sv', 'scarletviolet']};
+const CSV_GAME = new Map(Object.entries(CSV_GAMES).flatMap(([id, a]) => a.map(x => [x, id])));
+function csvGame(v) {
+  let l = loose(v).replace(/^pokemon/, ''); if (!l) return 'other';
+  if (CSV_GAME.has(l)) return CSV_GAME.get(l);
+  for (const g of GAMES) if (loose(g.name) === l) return g.id;
+  const hit = [...CSV_GAME.keys()].filter(k => k.length > 3 && l.includes(k)).sort((a, b) => b.length - a.length)[0];
+  return hit ? CSV_GAME.get(hit) : 'other';
+}
+const CSV_METHOD_WORDS = [[/masuda/, 'Masuda method'], [/shinyparent|parent/, 'Breeding with a shiny parent'], [/egg|breed|hatch/, 'Egg (other)'],
+  [/fish/, 'Chain fishing'], [/radar/, 'Poké Radar'], [/dexnav/, 'DexNav'], [/horde/, 'Horde encounters'], [/safari/, 'Friend Safari'],
+  [/sos/, 'SOS chaining'], [/wormhole/, 'Ultra Wormholes'], [/combo|catchchain/, 'Catch combo'], [/brilliant|aura|battled|kocount/, 'Number battled (Brilliant aura)'],
+  [/dynamax|maxlair|adventure/, 'Dynamax Adventures'], [/massive/, 'Massive mass outbreak'], [/outbreak/, 'Mass outbreak'], [/sandwich|sparkl/, 'Sandwich / Sparkling Power'],
+  [/raid|tera/, 'Raid'], [/softreset|^sr$|reset|static/, 'Soft resets'], [/random|wild|fullodds|encounter/, 'Random encounters'],
+  [/event|gift|mystery/, 'Event / gift'], [/trade/, 'Trade']];
+function csvMethod(v) {
+  const l = loose(v); if (!l) return {m: 'Other'};
+  for (const m of METHODS) if (loose(m.n) === l || loose(m.n) + 's' === l || loose(m.n) === l + 's') return {m: m.n};
+  for (const [re, n] of CSV_METHOD_WORDS) if (re.test(l)) return {m: n};
+  return {m: 'Other', keep: /^(other|unknown)/.test(l) ? '' : String(v).trim()};
+}
+const yes = v => /^(y|yes|true|1|✓|✔|x)$/i.test(String(v).trim());
+const titleCase = v => String(v || '').trim().replace(/\S+/g, w => w[0].toUpperCase() + w.slice(1));
+function csvDate(v) {
+  v = String(v || '').trim(); if (!v) return '';
+  let m = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/.exec(v);
+  if (m) return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+  const d = new Date(v); if (isNaN(d)) return '';
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+function csvTime(v) {
+  v = String(v || '').trim(); if (!v) return 0;
+  const p = v.split(':').map(Number); if (p.some(isNaN)) { const h = /([\d.]+)\s*h/i.exec(v), mi = /([\d.]+)\s*m/i.exec(v); return ((h ? +h[1] * 60 : 0) + (mi ? +mi[1] : 0)) * 60000; }
+  while (p.length < 3) p.unshift(0);
+  return ((p[0] * 60 + p[1]) * 60 + p[2]) * 1000;
+}
+const csvNum = v => { const n = parseInt(String(v || '').replace(/[^\d]/g, ''), 10); return isNaN(n) ? '' : n; };
+function csvBall(v) {
+  let l = loose(v); if (!l) return '';
+  if (!l.endsWith('ball')) l += 'ball';
+  return BALLS.find(b => loose(b) === l) || titleCase(String(v).replace(/-/g, ' '));
+}
+function csvGender(v) { const t = String(v || '').toLowerCase(); return /genderless|none|—|^n$/.test(t) ? 'n' : /♀|female|^f$/.test(t) ? 'f' : /♂|male|^m$/.test(t) ? 'm' : ''; }
+function csvSpecies(v) {
+  const k = keyFor(v);
+  if (k && DEX) { const hit = DEX.names.find(n => n[1] === k); if (hit) return {name: hit[0], known: true}; }
+  return {name: titleCase(v), known: !DEX};
+}
+function csvHash(s) {   // two FNV-1a hashes = a stable id, so importing the same file twice doesn't duplicate anything
+  let a = 0x811c9dc5, b = 0x01000193 ^ 0x5bd1e995;
+  for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = Math.imul(a ^ c, 16777619) >>> 0; b = Math.imul(b ^ c, 2246822519) >>> 0; }
+  return a.toString(36) + b.toString(36);
+}
+function readTrackerCSV(text) {
+  const rows = parseCSV(text); if (rows.length < 2) throw new Error('That file has no rows to import');
+  const head = rows[0].map(h => loose(h));
+  const col = {};
+  for (const [k, names] of Object.entries(CSV_COLS)) { const i = names.map(n => head.indexOf(n)).find(i => i >= 0); if (i !== undefined) col[k] = i; }
+  if (col.species === undefined) throw new Error('Couldn’t find a Pokémon / species column');
+  const out = {shinies: [], hunts: [], failed: [], unknownSpecies: new Set(), unknownGames: new Set()};
+  rows.slice(1).forEach((r, idx) => {
+    const g = k => col[k] === undefined ? '' : String(r[col[k]] ?? '').trim();
+    if (!g('species')) return;
+    const sp = csvSpecies(g('species')); if (!sp.known) out.unknownSpecies.add(g('species'));
+    const game = csvGame(g('game')); if (game === 'other' && g('game')) out.unknownGames.add(g('game'));
+    const {m: method, keep} = csvMethod(g('method'));
+    const st = loose(g('status'));
+    const kind = /fail|gaveup|abandon|retire|quit|stopped/.test(st) ? 'failed' : /hunt|active|progress|ongoing|current/.test(st) ? 'hunt' : 'shiny';
+    const notes = [g('notes'), keep ? `Method: ${keep}` : '', g('game') && game === 'other' ? `Game: ${g('game')}` : ''].filter(Boolean).join('\n');
+    const idBase = csvHash(rows[0].join('|') + '#' + r.join('|'));
+    if (kind === 'shiny') {
+      const vod = g('vod');
+      out.shinies.push({id: 's_csv' + idBase, doc: {species: sp.name, nickname: g('nickname'), game, ball: csvBall(g('ball')), method, gender: csvGender(g('gender')),
+        encounters: csvNum(g('encounters')), date: csvDate(g('date')) || csvDate(g('started')), nature: NATURES.find(n => n.toLowerCase() === g('nature').toLowerCase()) || titleCase(g('nature')),
+        level: csvNum(g('level')), ability: titleCase(g('ability')), ot: g('ot'), tid: g('tid'), metLevel: csvNum(g('metLevel')), location: g('location'), notes,
+        ribbons: g('ribbons') ? g('ribbons').split(/[;,|]/).map(x => x.trim()).filter(Boolean) : [], journal: [], proof: [],
+        vods: /^https?:\/\//i.test(vod) ? [{url: vod, label: ''}] : [], evolved: yes(g('evolved')) || undefined,
+        timeMs: csvTime(g('time')) || '', fromHunt: '', phaseOf: '', created: Date.now(), imported: 'csv'}});
+    } else {
+      const started = csvDate(g('started')), ended = csvDate(g('date'));
+      const created = started ? new Date(started + 'T12:00').getTime() : Date.now() - (rows.length - idx) * 1000;
+      const doc = {target: sp.name, game, method, charm: yes(g('charm')), customOdds: 0, count: csvNum(g('encounters')) || 0,
+        status: kind === 'failed' ? 'failed' : 'active', created, timeMs: csvTime(g('time')), runningSince: null, phases: [], notes, imported: 'csv'};
+      if (chainKind(doc)) doc.chainStart = doc.count;   // the old app didn't know the chain, so it starts at 0
+      if (kind === 'failed') { doc.endedAt = ended ? new Date(ended + 'T12:00').getTime() : Date.now(); out.failed.push({id: 'h_csv' + idBase, doc}); }
+      else out.hunts.push({id: 'h_csv' + idBase, doc});
+    }
+  });
+  return out;
+}
+async function importCSV(file) {
+  if (!file) return;
+  let res;
+  try { res = readTrackerCSV(await file.text()); } catch (e) { toast('Couldn’t read that file: ' + e.message); return; }
+  const fresh = list => list.filter(x => !docs.has(x.id));
+  const sh = fresh(res.shinies), hu = fresh(res.hunts), fa = fresh(res.failed);
+  const dup = res.shinies.length + res.hunts.length + res.failed.length - sh.length - hu.length - fa.length;
+  const li = (n, one, many) => n ? `<li><b>${fmt(n)}</b> ${n === 1 ? one : many}</li>` : '';
+  const warn = [];
+  if (res.unknownSpecies.size) warn.push(`Not in the Pokédex (kept as typed): ${[...res.unknownSpecies].map(esc).join(', ')}`);
+  if (res.unknownGames.size) warn.push(`Games saved as “Other game”: ${[...res.unknownGames].map(esc).join(', ')}`);
+  openModal(`<h2>Import from ${esc(file.name)}</h2>
+    ${sh.length + hu.length + fa.length ? `<p class="meta">Starfall found:</p><ul style="margin:6px 0 10px;line-height:1.8">${li(sh.length, 'shiny for your Vault', 'shinies for your Vault')}${li(hu.length, 'hunt still in progress', 'hunts still in progress')}${li(fa.length, 'failed hunt (kept for the failed-hunts box)', 'failed hunts (kept for the failed-hunts box)')}</ul>`
+      : '<p class="meta">Everything in this file is already in Starfall.</p>'}
+    ${dup ? `<p class="hint">${fmt(dup)} ${dup === 1 ? 'entry was' : 'entries were'} imported before and will be skipped.</p>` : ''}
+    ${warn.map(w => `<p class="hint">${w}</p>`).join('')}
+    <p class="hint">Shinies go into the first free spaces in your boxes, oldest first. Odds aren’t copied — Starfall works them out itself.</p>
+    <div class="mfoot"><button class="btn" data-act="close">Cancel</button>${sh.length + hu.length + fa.length ? '<button class="btn primary" id="csvgo">Import</button>' : ''}</div>`, ov => {
+    const go = ov.querySelector('#csvgo'); if (!go) return;
+    go.addEventListener('click', () => {
+      const used = new Set(shinies().map(s => s.pos)); let pos = 0;
+      sh.sort((a, b) => (a.doc.date || '9999').localeCompare(b.doc.date || '9999'));
+      for (const x of sh) { while (used.has(pos)) pos++; used.add(pos); const d = {...x.doc, pos}; if (d.evolved === undefined) delete d.evolved; put(x.id, d); }
+      for (const x of [...hu, ...fa]) put(x.id, x.doc);
+      if (hu.length && !currentHunt()) saveSettings({activeHunt: hu[0].id});
+      closeModal(); render();
+      toast(`Imported ${[sh.length && fmt(sh.length) + (sh.length === 1 ? ' shiny' : ' shinies'), hu.length && fmt(hu.length) + (hu.length === 1 ? ' hunt' : ' hunts'), fa.length && fmt(fa.length) + ' failed'].filter(Boolean).join(', ')} ✦`);
+    });
+  });
+}
+
 async function importBackup(file) {
   if (!file) return;
   const out = $('#bkout');
@@ -1344,6 +1639,8 @@ document.addEventListener('click', e => {
     case 'inc': bump(1); break;
     case 'dec': bump(-1); break;
     case 'undo': undo(); break;
+    case 'chain-break': if (h) { const ck = chainKind(h); if ((h.count || 0) - (h.chainStart || 0) === 0) { toast('Your chain is already at 0'); break; }
+      if (confirmTwice('Tap again — ' + ck.btn.toLowerCase())) { patch(h.id, {chainStart: h.count || 0}); renderHunt(); toast(ck.lbl === 'Cleared' ? 'New outbreak — count starts again ✦' : ck.lbl + ' reset to 0'); } } break;
     case 'pick-hunt': saveSettings({activeHunt: id}); render(); break;
     case 'new-hunt': huntForm(null); break;
     case 'edit-hunt': if (h) huntForm(h); break;
@@ -1370,6 +1667,7 @@ document.addEventListener('click', e => {
     case 'export': exportBackup(); break;
     case 'dbx-on': { const k = ($('#dbxkey').value || '').trim(); if (!k) { toast('Paste your Dropbox App key first'); break; } DBX.connect(k); break; }
     case 'dbx-off': if (confirmTwice('Tap again to disconnect')) { DBX.disconnect(); toast('Disconnected — everything stays on this device'); closeModal(); } break;
+    case 'dbx-redo': if (confirmTwice('Tap again — Dropbox’s copies replace this phone’s')) { toast('Downloading from Dropbox…'); DBX.redownload().then(() => { toast(DBX.error ? 'Sync problem: ' + DBX.error : `Done — ${fmt(docs.size)} entries on this phone ✦`); closeModal(); render(); }); } break;
     case 'dbx-sync': DBX.sync().then(() => { toast(DBX.error ? 'Sync problem: ' + DBX.error : 'Synced ✦'); closeModal(); }); break;
     case 'copy-phone': navigator.clipboard.writeText(INFO.phoneUrl || '').then(() => toast('Copied'), () => toast('Select the link and copy it')); break;
     case 'snapshot': api('POST', 'snapshots').then(() => { toast('Snapshot taken'); loadSnapshots(); }, () => toast('Couldn’t take a snapshot')); break;
