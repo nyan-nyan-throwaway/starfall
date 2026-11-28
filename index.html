@@ -216,6 +216,10 @@ textarea.in{min-height:84px;resize:vertical}
 .layout.stats{align-items:start}
 .failed .fh{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:8px 0;border-top:1px solid var(--cardB);font-size:14px}.failed .fh:first-of-type{border-top:0}
 .failed .fh small{display:block;color:var(--muted);font-size:12px}.failed .fh .btn{min-height:34px;padding:4px 12px;font-size:13px}
+.low-effects .card,.low-effects .glassbar,.low-effects .modal{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+/* sprite-only hover feedback */
+@media (hover:hover) and (pointer:fine){img.spr{transition:transform 180ms ease-out;transform-origin:center 75%}img.spr:hover,.slot:not(:disabled):hover img.spr,.orbbtn:hover img.spr{transform:scale(1.1)}}
+@media (prefers-reduced-motion:reduce){img.spr{transition:none}}
 </style>
 </head>
 <body>
@@ -353,7 +357,7 @@ const undoStack = [];
 let lastPress = 0, editingCount = false, curBox = 0, modalOpen = false;
 const filt = {q:'', game:'', ball:'', method:'', gender:''};
 
-const S = () => Object.assign({sky:'auto', colorByGame:true, guardMs:200, activeHunt:null, boxNames:[], idleMin:5, autoStart:true, spriteStyle:'game', animated:true, cries:true, cryVolume:60, sfx:true, sfxVolume:45, faintBoxNames:[]}, docs.get('settings') || {});
+const S = () => Object.assign({sky:'auto', colorByGame:true, guardMs:200, activeHunt:null, boxNames:[], idleMin:5, autoStart:true, spriteStyle:'game', animated:true, cries:true, cryVolume:60, sfx:true, sfxVolume:45, faintBoxNames:[], lowEffects:true, boxSort:'original'}, docs.get('settings') || {});
 const hunts = () => [...docs.entries()].filter(([id]) => id.startsWith('h_')).map(([id, d]) => ({...d, id}));
 const shinies = () => [...docs.entries()].filter(([id, d]) => id.startsWith('s_') && !d.fainted).map(([id, d]) => ({...d, id}));
 const faintedList = () => [...docs.entries()].filter(([id, d]) => id.startsWith('s_') && d.fainted).map(([id, d]) => ({...d, id}));
@@ -680,7 +684,7 @@ async function start() {
   window.twRun = () => {
     const app = document.getElementById('app');
     const on = document.visibilityState === 'visible' && app && app.dataset.sky && app.dataset.sky !== 'day' && !matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (on && !twT) { twTick(); twT = setInterval(twTick, 125); } else if (!on && twT) { clearInterval(twT); twT = null; }
+    if (on && !twT) { twTick(); twT = setInterval(twTick, S().lowEffects ? 150 : 250); } else if (!on && twT) { clearInterval(twT); twT = null; }
   };
   document.addEventListener('visibilitychange', window.twRun);
 
@@ -708,6 +712,7 @@ function skyNow(choice) {
 function applySky() {
   const choice = S().sky;
   $('#app').dataset.sky = skyNow(choice);
+  $('#app').classList.toggle('low-effects', S().lowEffects !== false);
   if (window.twRun) window.twRun();
   document.querySelectorAll('[data-sky-pick]').forEach(b => {
     const on = b.dataset.skyPick === choice;
@@ -759,12 +764,12 @@ const hasFemale = name => { const k = keyFor(name); return !!(k && IDX && IDX.se
 const pxClass = game => (S().spriteStyle === 'base' || PIXEL.has(famOf(game)) || !GAME[game] || game === 'other') ? ' px' : '';
 function sprite(name, female, game, cls = 'spr') {
   const u = spriteUrl(name, female, game, true);
-  return u ? `<img class="${cls}${pxClass(game)}" src="${u}" alt="" loading="lazy" data-n="${esc(name)}">` : '';
+  return u ? `<img class="${cls}${pxClass(game)}" loading="lazy" decoding="async" src="${u}" alt="" data-n="${esc(name)}">` : '';
 }
 function orb(name, female, game, cls = '') {
   const anim = S().animated !== false && ANIMATED.has(famOf(game));
   const u = spriteUrl(name, female, game, !anim);
-  return u ? `<span class="orb has ${cls}"><img class="spr big${pxClass(game)}" src="${u}" alt="" data-n="${esc(name)}"></span>`
+  return u ? `<span class="orb has ${cls}"><img class="spr big${pxClass(game)}" decoding="async" src="${u}" alt="" data-n="${esc(name)}"></span>`
            : `<span class="orb ${cls}" style="${orbStyle(name)}" aria-hidden="true">${initials(name)}</span>`;
 }
 const animImg = () => '';
@@ -1045,8 +1050,23 @@ function matches(s) {
 }
 const filtering = () => Object.values(filt).some(v => v);
 
+const BOX_SORTS = [['original','Original arrangement'],['dex','Pokédex number'],['species','Species'],['nickname','Nickname'],['game','Game'],['date','Catch date'],['encounters','Encounters'],['timeMs','Hunting time']];
+// a sorted *view* of the boxes; the saved arrangement (pos) never changes
+function orderedBox(fz) {
+  const all = boxSet(fz), st = S(), key = st.boxSort;
+  const original = (a, b) => (a.pos ?? 0) - (b.pos ?? 0) || a.id.localeCompare(b.id);
+  if (!key || key === 'original') return all.sort(original);
+  const value = x => key === 'dex' ? KEY2SID.get(keyFor(x.species)) : key === 'game' ? (GAME[x.game] || GAME.other).name : key === 'nickname' ? (x.nickname || x.species) : x[key];
+  return all.sort((a, b) => {
+    const av = value(a), bv = value(b), missing = v => v == null || v === '';
+    if (missing(av) || missing(bv)) return missing(av) === missing(bv) ? original(a, b) : missing(av) ? 1 : -1;
+    const cmp = ['dex', 'encounters', 'timeMs'].includes(key) ? Number(av) - Number(bv) : String(av).localeCompare(String(bv), undefined, {numeric: true, sensitivity: 'base'});
+    return (st.boxDescending ? -cmp : cmp) || original(a, b);
+  });
+}
+const displayedBox = fz => { const all = orderedBox(fz), k = S().boxSort; return k && k !== 'original' ? all.map((x, pos) => ({...x, pos})) : all; };
 function renderVault() {
-  const fz = vaultKind === 'fainted', all = boxSet(fz), s = S(), names = (fz ? s.faintBoxNames : s.boxNames) || [];
+  const fz = vaultKind === 'fainted', all = displayedBox(fz), s = S(), names = (fz ? s.faintBoxNames : s.boxNames) || [];
   const byPos = new Map(all.map(x => [x.pos, x]));
   const maxPos = all.reduce((m, x) => Math.max(m, x.pos ?? -1), -1);
   let boxes = Math.max(1, Math.ceil((maxPos + 1) / BOX));
@@ -1055,7 +1075,8 @@ function renderVault() {
   const hitBoxes = new Set(), active = filtering();
   let hits = 0;
   if (active) for (const x of all) if (matches(x)) { hits++; hitBoxes.add(Math.floor(x.pos / BOX)); }
-  const name = names[curBox] || (fz ? `Fainted ${curBox + 1}` : `Box ${curBox + 1}`);
+  const sorted = s.boxSort && s.boxSort !== 'original';
+  const name = sorted ? `Sorted ${curBox + 1}` : names[curBox] || (fz ? `Fainted ${curBox + 1}` : `Box ${curBox + 1}`);
   let slots = '';
   for (let i = 0; i < BOX; i++) {
     const x = byPos.get(curBox * BOX + i);
@@ -1077,7 +1098,7 @@ function renderVault() {
     <section class="card boxcard" aria-label="PC box">
       <div class="boxhead">
         <button class="ghost round" data-act="box-prev" aria-label="Previous box">‹</button>
-        <input class="boxname" id="boxname" value="${esc(name)}" aria-label="Box name" maxlength="24">
+        <input class="boxname" id="boxname"${sorted ? ' readonly' : ''} value="${esc(name)}" aria-label="Box name" maxlength="24">
         <button class="ghost round" data-act="box-next" aria-label="Next box">›</button>
       </div>
       <div class="slots">${slots}</div>
@@ -1092,6 +1113,8 @@ function renderVault() {
         <label class="f">Game<select class="in" id="f-game"><option value="">All games</option>${GAMES.filter(g => usedGames.includes(g.id)).map(g => `<option value="${g.id}"${filt.game === g.id ? ' selected' : ''}>${esc(g.name)}</option>`).join('')}</select></label>
         <label class="f">Ball<select class="in" id="f-ball"><option value="">All balls</option>${opts(usedBalls, filt.ball)}</select></label>
         <label class="f">Method<select class="in" id="f-method"><option value="">All methods</option>${opts(usedMethods, filt.method)}</select></label>
+        <label class="f">Sort boxes<select class="in" id="boxsort">${opts(BOX_SORTS, s.boxSort || 'original')}</select></label>
+        ${sorted ? `<label class="f">Direction<select class="in" id="boxdirection">${opts([['asc', 'Ascending / oldest first'], ['desc', 'Descending / newest first']], s.boxDescending ? 'desc' : 'asc')}</select></label><p class="hint" style="margin:0">Sorted view only — your boxes stay arranged as they are.</p>` : ''}
         <label class="f">Gender<select class="in" id="f-gender"><option value="">Any</option>${opts([['m','Male ♂'],['f','Female ♀'],['n','Genderless'],['u','Unknown']], filt.gender)}</select></label>
         ${active ? `<div class="hint">${hits} match${hits === 1 ? '' : 'es'}${hitBoxes.size ? ' · ringed boxes have them' : ''}</div><button class="btn" data-act="clear-filters">Clear filters</button>` : ''}
       </div>
@@ -1267,7 +1290,7 @@ function shinyForm(x, ctx) {
           patch(src.id, {phases: [...(hcur.phases || []), {species: v.species, count: phase.count, timeMs: phase.timeMs, at: Date.now(), shinyId: id}]});
           toast(v.fainted ? `${v.species} is in your Fainted boxes — keep going, you’ve got this 💔` : `Phase logged — ${v.species} is in your boxes ✦`); SFX.play(v.fainted ? 'faint' : 'phase');
         } else toast(v.fainted ? `${v.species} added to your Fainted boxes` : `${v.species} added to ${S().boxNames[Math.floor(pos / BOX)] || 'Box ' + (Math.floor(pos / BOX) + 1)}`);
-        curBox = Math.floor(pos / BOX); vaultKind = v.fainted ? 'fainted' : 'caught';
+        vaultKind = v.fainted ? 'fainted' : 'caught'; curBox = Math.floor((displayedBox(v.fainted).find(z => z.id === id)?.pos ?? pos) / BOX);
       } else { const cur = docs.get(x.id), moved = !!cur.fainted !== v.fainted; put(x.id, {...cur, ...v, ...(moved ? {pos: freePos()} : {}), updated: Date.now()}); if (moved) toast(v.fainted ? 'Moved to your Fainted boxes' : 'Moved to your boxes'); }
       closeModal(); render();
     });
@@ -1369,7 +1392,7 @@ function viewShiny(id, tab) {
   sumId = id;
   const x = {...docs.get(id), id}; if (!x.species) return;
   const g = GAME[x.game] || GAME.other, sym = GSYM[x.gender || ''] || '';
-  const list = boxSet(!!(docs.get(id) || {}).fainted).sort((a, b) => (a.pos ?? 0) - (b.pos ?? 0)), i = list.findIndex(s => s.id === id);
+  const list = orderedBox(!!(docs.get(id) || {}).fainted), i = list.findIndex(s => s.id === id);
   const prev = list[(i - 1 + list.length) % list.length], next = list[(i + 1) % list.length];
   const ribbons = x.ribbons || [], journal = x.journal || [], vods = x.vods || [], pics = x.proof || [];
   const row = (l, v) => `<div><span>${l}</span>${v === '' || v == null ? '—' : esc(v)}</div>`;
@@ -1481,6 +1504,7 @@ function settingsModal() {
     <label class="check full"><input type="checkbox" id="animated"${s.animated !== false ? ' checked' : ''}> Animated sprites (when the game has them)</label>
     <label class="check full"><input type="checkbox" id="cries"${s.cries !== false ? ' checked' : ''}> Play a Pokémon’s cry when I tap it</label>
     <label class="f full">Cry volume<input type="range" id="cryvol" min="0" max="100" value="${s.cryVolume ?? 60}"></label>
+    <label class="check full"><input type="checkbox" id="loweffects"${s.lowEffects !== false ? ' checked' : ''}> Lightweight visual effects (no glass blur — much easier on the browser)</label>
     <label class="check full"><input type="checkbox" id="sfx"${s.sfx !== false ? ' checked' : ''}> Sound effects (counting, phases, finds)</label>
     <label class="f full">Sound effect volume<input type="range" id="sfxvol" min="0" max="100" value="${s.sfxVolume ?? 45}"></label>
     <label class="check full"><input type="checkbox" id="autostart"${s.autoStart ? ' checked' : ''}> Start the timer when I press +1</label>
@@ -1509,6 +1533,7 @@ function settingsModal() {
     ov.querySelector('#animated').addEventListener('change', e => { saveSettings({animated: e.target.checked}); render(); });
     ov.querySelector('#cries').addEventListener('change', e => saveSettings({cries: e.target.checked}));
     ov.querySelector('#cryvol').addEventListener('change', e => saveSettings({cryVolume: Number(e.target.value)}));
+    ov.querySelector('#loweffects').addEventListener('change', e => { saveSettings({lowEffects: e.target.checked}); applySky(); if (window.twRun) { const t = window.twRun; t(); } });
     ov.querySelector('#sfx').addEventListener('change', e => { saveSettings({sfx: e.target.checked}); if (e.target.checked) SFX.play('phase'); });
     ov.querySelector('#sfxvol').addEventListener('change', e => { saveSettings({sfxVolume: Number(e.target.value)}); SFX.play('up'); });
     ov.querySelector('#autostart').addEventListener('change', e => saveSettings({autoStart: e.target.checked}));
@@ -1842,7 +1867,7 @@ function slotAnim(sl, on) {
   if (on) sl.dataset.anim = '1'; else delete sl.dataset.anim;
   img.src = spriteUrl(x.species, x.gender === 'f', x.game, !on);
 }
-document.addEventListener('mouseover', e => { const sl = e.target.closest && e.target.closest('.slot[data-id]'); if (sl) slotAnim(sl, true); });
+document.addEventListener('mouseover', e => { const sl = e.target.closest && e.target.closest('.slot[data-id]'); if (sl && !sl.contains(e.relatedTarget)) slotAnim(sl, true); });
 document.addEventListener('mouseout', e => { const sl = e.target.closest && e.target.closest('.slot[data-id]'); if (sl && !sl.contains(e.relatedTarget)) slotAnim(sl, false); });
 document.addEventListener('dblclick', e => { if (e.target.closest('#count')) startEditCount(); });
 document.addEventListener('input', e => {
@@ -1854,6 +1879,8 @@ document.addEventListener('change', e => {
   const map = {'f-game': 'game', 'f-ball': 'ball', 'f-method': 'method', 'f-gender': 'gender'};
   if (map[t.id]) { filt[map[t.id]] = t.value; renderVault(); }
   if (t.id === 'colorgame') saveSettings({colorByGame: t.checked}), renderVault();
+  if (t.id === 'boxsort') { saveSettings({boxSort: t.value}); curBox = 0; renderVault(); return; }
+  if (t.id === 'boxdirection') { saveSettings({boxDescending: t.value === 'desc'}); curBox = 0; renderVault(); return; }
   if (t.id === 'boxname') { const key = vaultKind === 'fainted' ? 'faintBoxNames' : 'boxNames'; const names = [...(S()[key] || [])]; names[curBox] = t.value.trim(); saveSettings({[key]: names}); }
 });
 document.addEventListener('keydown', e => {
