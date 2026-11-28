@@ -364,7 +364,7 @@ function chainKind(h) {
   return null;
 }
 const charmIgnored = h => ['Poké Radar', 'Raid', 'Breeding with a shiny parent'].includes(h.method) || (famOf(h.game) === 'bdsp' && !['Masuda method', 'Egg (other)'].includes(h.method));
-function stateAt(h, n) { return {chain: Math.max(0, n - (h.chainStart || 0)), sl: Math.min(999, (Number(h.searchLevel) || 0) + n), kos: (Number(h.startKOs) || 0) + n}; }
+function stateAt(h, n) { return {chain: Math.max(0, n - (h.chainStart || 0)), sl: Math.max(0, Math.min(999, (Number(h.searchLevel) || 0) + n)), kos: (Number(h.startKOs) || 0) + n}; }
 function autoP(h, st) {
   const g = GAME[h.game] || GAME.other, m = METHOD[h.method];
   if (!g.base || !methodOk(m, g)) return null;
@@ -873,7 +873,7 @@ function renderHunt() {
         <button class="ghost" data-act="undo" id="undo">Undo</button>
       </div>
       <div class="hint" id="phaseline"></div>
-      <div class="hint kbd">Space or + to count · − to take one off · Ctrl+Z to undo</div>
+      <div class="hint kbd">Space, + or ↑ → to count · − or ↓ ← to take one off · Ctrl+Z to undo</div>
       <div class="barwrap">
         <div class="bar"><i id="bar" style="width:0"></i></div>
         <div class="barlabels"><span id="luck"></span><span id="ofodds"></span></div>
@@ -881,7 +881,7 @@ function renderHunt() {
     </section>
     <aside class="side">
       <div class="two">
-        <div class="card"><div class="lbl">Odds</div><div class="big" id="oddsval">${odds ? '1 / ' + fmt(odds) : 'Not set'}</div><div class="hint" id="oddshint" style="margin:2px 0 0"></div>${chainKind(h) && hasAuto(h) && !(h.useCustom && h.customOdds > 0) ? `<button class="btn" data-act="chain-break" style="min-height:32px;padding:4px 12px;margin-top:6px;font-size:13px">${chainKind(h).btn}</button>` : ''}</div>
+        <div class="card"><div class="lbl">Odds</div><div class="big" id="oddsval">${odds ? '1 / ' + fmt(odds) : 'Not set'}</div><div class="hint" id="oddshint" style="margin:2px 0 0"></div>${chainKind(h) && hasAuto(h) && !(h.useCustom && h.customOdds > 0) ? `<button class="btn" data-act="chain-break" style="min-height:32px;padding:4px 12px;margin-top:6px;font-size:13px">${chainKind(h).btn}</button>` : ''}${h.method === 'DexNav' && hasAuto(h) ? `<button class="btn" data-act="edit-hunt" style="min-height:32px;padding:4px 12px;margin-top:6px;font-size:13px">Set search level</button>` : ''}</div>
         <div class="card timercard">
           <div class="lbl" id="timerstate">${h.runningSince ? 'Hunt time' : 'Hunt time (paused)'}</div>
           <div class="big" id="timer">${clock(elapsed(h))}</div>
@@ -1095,7 +1095,7 @@ function huntForm(h) {
     <label class="check full" data-bx="lure"><input type="checkbox" name="lure"${h.lure ? ' checked' : ''}> A Lure is active</label>
     <label class="f full" data-bx="sparkle">Sparkling Power<select class="in" name="sparkle">${opts([['0', 'None'], ['1', 'Level 1'], ['2', 'Level 2'], ['3', 'Level 3']], String(h.sparkle || 0))}</select></label>
     <label class="f full" data-bx="research">Pokédex research for this Pokémon<select class="in" name="research">${opts([['', 'Below level 10'], ['10', 'Research level 10'], ['perfect', 'Perfect (all tasks done)']], h.research || '')}</select></label>
-    <label class="f full" data-bx="sl">Search level before this hunt<input class="in" name="searchLevel" type="number" min="0" max="999" value="${Number(h.searchLevel) || 0}"></label>
+    <label class="f full" data-bx="sl">Current search level<input class="in" name="searchLevel" type="number" min="0" max="999" value="${Math.min(999, (Number(h.searchLevel) || 0) + (h.count || 0))}"></label>
     <label class="f full" data-bx="kos">Number battled before this hunt<input class="in" name="startKOs" type="number" min="0" value="${Number(h.startKOs) || 0}"></label>
     <label class="check full" data-bx="own"><input type="checkbox" name="useCustom"${h.useCustom ? ' checked' : ''}> Use my own odds instead</label>
     <label class="f" data-bx="odds"><span id="oddslbl">Your odds (1 in …)</span><input class="in" name="customOdds" type="number" min="1" step="1" placeholder="1 in …" value="${h.customOdds > 0 ? h.customOdds : ''}"></label>
@@ -1122,8 +1122,9 @@ function huntForm(h) {
     const read = () => {
       const v = {target: f.target.value.trim(), game: f.game.value, method: f.method.value, charm: f.charm.checked, customOdds: num(f.customOdds.value),
         useCustom: f.useCustom.checked, lure: f.lure.checked, sparkle: num(f.sparkle.value, 3), research: f.research.value,
-        searchLevel: num(f.searchLevel.value, 999), startKOs: num(f.startKOs.value)};
+        searchLevel: 0, startKOs: num(f.startKOs.value)};
       v.count = startCount();
+      v.searchLevel = num(f.searchLevel.value, 999) - v.count;
       v.chainStart = chainKind(v) ? v.count - num(f.chainNow.value) : (h.chainStart || 0);
       return v;
     };
@@ -1146,7 +1147,7 @@ function huntForm(h) {
       if (auto && !v.useCustom) notes.push('Worked out for you from the game, method and Shiny Charm.');
       if (v.charm && g.charm && charmIgnored(v) && auto && !v.useCustom) notes.push(g.fam === 'bdsp' ? 'In BD/SP the Shiny Charm only helps with eggs.' : 'The Shiny Charm doesn’t change these odds.');
       if (ck && auto && !v.useCustom) notes.push(`Your chain is counted from your encounters — press “${ck.btn}” on the hunt when it breaks.`);
-      if (M === 'DexNav') notes.push('The search level goes up with every encounter you count.');
+      if (M === 'DexNav') notes.push('Type your search level as it is now — it goes up with every encounter you count.');
       if (M === 'Number battled (Brilliant aura)') notes.push('The number battled goes up with every encounter you count.');
       if (!auto && g.base && M === 'Ultra Wormholes') notes.push('Ultra Wormhole odds depend on the distance travelled, so type yours in.');
       ov.querySelector('#oddsnote').textContent = notes.join(' ');
@@ -1696,7 +1697,7 @@ document.addEventListener('click', e => {
     case 'sprite-gender': if (h) { patch(h.id, {spriteF: !h.spriteF}); renderHunt(); } break;
     case 'del-phase': if (h && confirmTwice('Sure?')) { const ph = [...(h.phases || [])]; ph.splice(Number(b.dataset.i), 1); patch(h.id, {phases: ph}); renderHunt(); toast('Phase removed — any shiny from it stays in your boxes'); } break;
     case 'add-shiny': shinyForm(null); break;
-    case 'view-shiny': { const x = docs.get(id); if (x) { playCry(x.species, x.game); animateSlot(b, x); } viewShiny(id); break; }
+    case 'view-shiny': { const x = docs.get(id); if (x) playCry(x.species, x.game); viewShiny(id); break; }
     case 'cry': if (h) playCry(h.target, h.game); break;
     case 'cry-shiny': { const x = docs.get(id); if (x) playCry(x.species, x.game); break; }
     case 'edit-shiny': shinyForm({...docs.get(id), id}); break;
@@ -1720,13 +1721,16 @@ document.addEventListener('click', e => {
     case 'close': closeModal(); break;
   }
 });
-// boxes show still sprites; the Pokémon you tap starts moving (until you tap another)
-function animateSlot(sl, x) {
-  document.querySelectorAll('.slot[data-anim]').forEach(o => { const ox = docs.get(o.dataset.id), im = o.querySelector('img.spr'); delete o.dataset.anim; if (ox && im) im.src = spriteUrl(ox.species, ox.gender === 'f', ox.game, true); });
-  const img = sl && sl.querySelector && sl.querySelector('img.spr');
-  if (!img || S().animated === false || !ANIMATED.has(famOf(x.game))) return;
-  sl.dataset.anim = '1'; img.src = spriteUrl(x.species, x.gender === 'f', x.game, false);
+// boxes show still sprites; the one under the pointer moves
+function slotAnim(sl, on) {
+  const x = docs.get(sl.dataset.id), img = sl.querySelector('img.spr'); if (!x || !img) return;
+  if (on && (S().animated === false || !ANIMATED.has(famOf(x.game)))) return;
+  if (on === !!sl.dataset.anim) return;
+  if (on) sl.dataset.anim = '1'; else delete sl.dataset.anim;
+  img.src = spriteUrl(x.species, x.gender === 'f', x.game, !on);
 }
+document.addEventListener('mouseover', e => { const sl = e.target.closest && e.target.closest('.slot[data-id]'); if (sl) slotAnim(sl, true); });
+document.addEventListener('mouseout', e => { const sl = e.target.closest && e.target.closest('.slot[data-id]'); if (sl && !sl.contains(e.relatedTarget)) slotAnim(sl, false); });
 document.addEventListener('dblclick', e => { if (e.target.closest('#count')) startEditCount(); });
 document.addEventListener('input', e => {
   const t = e.target;
@@ -1746,8 +1750,8 @@ document.addEventListener('keydown', e => {
   if (['input', 'textarea', 'select'].includes(tag)) return;
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); return; }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
-  if (e.key === ' ' || e.key === '+' || e.key === '=') { e.preventDefault(); if (!e.repeat) bump(1); }
-  else if (e.key === '-' || e.key === '_') { e.preventDefault(); bump(-1); }
+  if (e.key === ' ' || e.key === '+' || e.key === '=' || e.key === 'ArrowUp' || e.key === 'ArrowRight') { e.preventDefault(); if (!e.repeat) bump(1); }
+  else if (e.key === '-' || e.key === '_' || e.key === 'ArrowDown' || e.key === 'ArrowLeft') { e.preventDefault(); if (!e.repeat) bump(-1); }
 });
 window.addEventListener('hashchange', () => { closeModal(); render(); });
 let tick = 0;
