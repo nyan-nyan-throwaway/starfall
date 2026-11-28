@@ -1579,54 +1579,55 @@ async function loadSnapshots() {
 // dreamy-but-clicky: a tiny filtered-noise "tick" on top of soft bells, run through a gentle echo
 const SFX = {
   bus: null, noise: null, lastHover: 0,
-  out(ctx) {
+  out(ctx) {   // softened chain: muffling low-pass → echo (delay 160ms, darker repeats)
     if (this.bus && this.bus.ctx === ctx) return this.bus.in;
-    const inp = ctx.createGain(), dl = ctx.createDelay(1), fb = ctx.createGain(), lp = ctx.createBiquadFilter(), wet = ctx.createGain();
-    dl.delayTime.value = .14; fb.gain.value = .3; lp.type = 'lowpass'; lp.frequency.value = 2600; wet.gain.value = .32;
-    inp.connect(ctx.destination); inp.connect(dl); dl.connect(lp); lp.connect(fb); fb.connect(dl); lp.connect(wet); wet.connect(ctx.destination);
+    const inp = ctx.createGain(), lp = ctx.createBiquadFilter(), dl = ctx.createDelay(1), fb = ctx.createGain(), lp2 = ctx.createBiquadFilter(), wet = ctx.createGain();
+    lp.type = 'lowpass'; lp.Q.value = .5; lp.frequency.value = 4000;
+    dl.delayTime.value = .16; fb.gain.value = .28; lp2.type = 'lowpass'; lp2.frequency.value = 1800; wet.gain.value = .25;
+    inp.connect(lp); lp.connect(ctx.destination); lp.connect(dl); dl.connect(lp2); lp2.connect(fb); fb.connect(dl); lp2.connect(wet); wet.connect(ctx.destination);
     this.bus = {ctx, in: inp}; return inp;
   },
-  note(ctx, out, f, t, len, {type = 'sine', vol = .22, to = 0, attack = .004} = {}) {
-    const o = ctx.createOscillator(), g = ctx.createGain();
+  note(ctx, out, f, t, len, {type = 'sine', vol = .2, to = 0, attack = .004} = {}) {
+    const o = ctx.createOscillator(), g = ctx.createGain(), a = Math.max(attack, .015); len *= 1.18;
     o.type = type; o.frequency.setValueAtTime(f, t); if (to) o.frequency.exponentialRampToValueAtTime(to, t + len);
-    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + attack); g.gain.exponentialRampToValueAtTime(.0001, t + len);
-    o.connect(g); g.connect(out); o.start(t); o.stop(t + len + .02); o.onended = () => { o.disconnect(); g.disconnect(); };
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol * .8, t + a); g.gain.exponentialRampToValueAtTime(.0001, t + len);
+    o.connect(g); g.connect(out); o.start(t); o.stop(t + len + .03); o.onended = () => { o.disconnect(); g.disconnect(); };
   },
-  tick(ctx, out, t, freq = 3200, vol = .25) {   // the "click": 15ms of band-passed noise
+  tick(ctx, out, t, freq = 3200, vol = .2) {   // a very quiet, low "tap" under the bell
     if (!this.noise || this.noise.sampleRate !== ctx.sampleRate) {
       const n = Math.ceil(ctx.sampleRate * .02); this.noise = ctx.createBuffer(1, n, ctx.sampleRate);
       const d = this.noise.getChannelData(0); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3);
     }
     const s = ctx.createBufferSource(), bp = ctx.createBiquadFilter(), g = ctx.createGain();
-    s.buffer = this.noise; bp.type = 'bandpass'; bp.frequency.value = freq; bp.Q.value = 1.4; g.gain.value = vol;
+    s.buffer = this.noise; bp.type = 'bandpass'; bp.frequency.value = freq * .6; bp.Q.value = 1; g.gain.value = vol * .29;
     s.connect(bp); bp.connect(g); g.connect(out); s.start(t); s.onended = () => { s.disconnect(); bp.disconnect(); g.disconnect(); };
   },
   play(name) {
     const s = S(); if (s.sfx === false || !(s.sfxVolume ?? 45)) return;
     if (name === 'hover') { if (!actx || actx.state !== 'running' || Date.now() - this.lastHover < 70) return; this.lastHover = Date.now(); }
     const ctx = audioCtx(); if (!ctx) return;
-    const t = ctx.currentTime + .005, out = ctx.createGain(); out.gain.value = (s.sfxVolume ?? 45) / 100; out.connect(this.out(ctx));
+    const t = ctx.currentTime + .005, out = ctx.createGain(); out.gain.value = (s.sfxVolume ?? 45) / 100 * .73 * 1.6; out.connect(this.out(ctx));
     setTimeout(() => out.disconnect(), 3000);
     const n = (f, dt, len, o) => this.note(ctx, out, f, t + dt, len, o), k = (dt, f, v) => this.tick(ctx, out, t + dt, f, v);
-    const wob = 1 + (Math.random() - .5) * .04;   // tiny pitch wobble so it never sounds robotic
+    const wob = 1 + (Math.random() - .5) * .03;
     switch (name) {
-      case 'up': k(0, 4200, .22); n(1568 * wob, 0, .16, {type: 'triangle', vol: .17}); n(3136 * wob, .005, .08, {vol: .04}); break;
-      case 'down': k(0, 2600, .2); n(988, 0, .16, {type: 'triangle', vol: .14, to: 740}); break;
-      case 'tap': k(0, 3400, .18); n(1760 * wob, .004, .12, {vol: .07}); break;
-      case 'hover': n(2637 * wob, 0, .1, {vol: .025}); break;
-      case 'tab': k(0, 3000, .18); n(1319, .004, .2, {type: 'triangle', vol: .09}); n(1976, .05, .25, {vol: .06}); break;
-      case 'page': k(0, 2800, .2); n(1175, 0, .14, {type: 'triangle', vol: .1}); n(1568, .06, .22, {type: 'triangle', vol: .09}); break;
-      case 'open': k(0, 3600, .12); n(880, 0, .3, {vol: .08, to: 1320, attack: .02}); n(2637, .08, .25, {vol: .03}); break;
-      case 'close': n(1320, 0, .22, {vol: .06, to: 880, attack: .01}); break;
-      case 'toggleOn': k(0, 3800, .2); n(1760, .004, .16, {type: 'triangle', vol: .1}); break;
-      case 'toggleOff': k(0, 2400, .2); n(1175, .004, .16, {type: 'triangle', vol: .09}); break;
-      case 'sky': [1047, 1319, 1568, 2093].forEach((f, i) => n(f, i * .05, .7, {vol: .05, attack: .03})); k(0, 3000, .1); break;
-      case 'found': k(0, 4200, .25); [1047, 1319, 1568, 2093, 2637].forEach((f, i) => { n(f, i * .07, .5, {type: 'triangle', vol: .16}); n(f * 2, i * .07 + .02, .3, {vol: .04}); });
-        for (let i = 0; i < 9; i++) n(2600 + Math.random() * 2600, .38 + i * .045, .18, {vol: .05}); break;
-      case 'phase': k(0, 3600, .18); n(1319, 0, .28, {type: 'triangle', vol: .17}); n(1760, .1, .38, {type: 'triangle', vol: .15}); n(3520, .12, .2, {vol: .03}); break;
-      case 'faint': n(784, 0, .35, {type: 'triangle', vol: .15}); n(659, .16, .35, {type: 'triangle', vol: .13}); n(523, .32, .6, {type: 'triangle', vol: .12}); break;
-      case 'break': k(0, 1200, .3); n(330, 0, .22, {type: 'sine', vol: .25, to: 165}); n(196, .02, .25, {type: 'triangle', vol: .08}); break;
-      case 'milestone': n(1760, 0, .22, {type: 'triangle', vol: .12}); n(2349, .06, .3, {type: 'triangle', vol: .1}); break;
+      case 'up': k(0, 4200, .22); n(1319 * wob, 0, .18, {type: 'triangle', vol: .13}); break;
+      case 'down': k(0, 2600, .2); n(880, 0, .18, {type: 'triangle', vol: .11, to: 660}); break;
+      case 'tap': k(0, 3400, .18); n(1480 * wob, 0, .14, {vol: .06}); break;
+      case 'hover': n(2217 * wob, 0, .12, {vol: .02}); break;
+      case 'tab': k(0, 3000, .18); n(1109, 0, .22, {type: 'triangle', vol: .08}); n(1661, .06, .28, {vol: .05}); break;
+      case 'page': k(0, 2800, .2); n(988, 0, .16, {type: 'triangle', vol: .08}); n(1319, .07, .24, {type: 'triangle', vol: .07}); break;
+      case 'open': k(0, 3600, .12); n(740, 0, .32, {vol: .07, to: 1109, attack: .03}); break;
+      case 'close': n(1109, 0, .26, {vol: .05, to: 740, attack: .02}); break;
+      case 'toggleOn': k(0, 3800, .2); n(1480, 0, .18, {type: 'triangle', vol: .08}); break;
+      case 'toggleOff': k(0, 2400, .2); n(988, 0, .18, {type: 'triangle', vol: .07}); break;
+      case 'sky': [880, 1109, 1319, 1760].forEach((f, i) => n(f, i * .06, .8, {vol: .04, attack: .05})); break;
+      case 'found': k(0, 4200, .25); [880, 1109, 1319, 1760, 2217].forEach((f, i) => n(f, i * .08, .55, {type: 'triangle', vol: .12}));
+        for (let i = 0; i < 7; i++) n(2000 + Math.random() * 1800, .42 + i * .05, .2, {vol: .03}); break;
+      case 'phase': k(0, 3600, .18); n(1109, 0, .3, {type: 'triangle', vol: .13}); n(1480, .11, .4, {type: 'triangle', vol: .12}); break;
+      case 'faint': [659, 554, 440].forEach((f, i) => n(f, i * .17, .45, {type: 'triangle', vol: .11})); break;
+      case 'break': k(0, 1200, .3); n(277, 0, .24, {vol: .2, to: 139}); break;
+      case 'milestone': n(1480, 0, .24, {type: 'triangle', vol: .09}); n(1976, .07, .32, {type: 'triangle', vol: .07}); break;
     }
   }
 };
