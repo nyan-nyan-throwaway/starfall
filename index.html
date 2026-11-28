@@ -1,0 +1,1144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Starfall</title>
+<link rel="icon" href="icon.svg">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="theme-color" content="#1F1D48">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Starfall">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600&family=Nunito:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: soft, dreamy, cosy — Starfall: a hunting journal under a changing sky
+   IDEA: the sky itself is the app's mood: day (cotton candy), dusk, night (aurora)
+   PICTURE: the target in a glowing orb inside a progress ring; PC boxes for the vault
+   COLOUR and TYPE: pastel gradients, frosted cards; Fredoka numbers, Nunito text
+   LAYOUT: counter card left, details right; stacks on phones */
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{font:16px/1.5 Nunito,system-ui,sans-serif;overflow-x:clip;background:#151A36}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;touch-action:manipulation}
+.app{position:relative;min-height:100vh;color:var(--text);overflow:hidden}
+.app[data-sky=day]{color-scheme:light;--text:#3B2D5C;--muted:#5E4F80;--glass:rgba(255,255,255,.38);--glassB:rgba(255,255,255,.65);--activeBg:#fff;--activeText:#3B2D5C;--card:rgba(255,255,255,.55);--cardB:rgba(255,255,255,.8);--shadow:0 20px 50px rgba(90,60,130,.2);--note:linear-gradient(135deg,rgba(255,255,255,.75),rgba(255,226,236,.7));--noteTitle:#B24D7C;--ringA:#A9C8FF;--ringB:#FF9EC1;--track:rgba(91,67,152,.13);--orbGlow:0 10px 36px rgba(229,138,174,.35);--counter:#5B4398;--counterGlow:none;--ghost:rgba(255,255,255,.72);--ghostB:#fff;--ghostText:#5B4398;--plus:linear-gradient(135deg,#FF9EC1,#FFC2A8);--plusText:#3B2D5C;--plusShadow:0 10px 28px rgba(255,140,180,.45);--bar:linear-gradient(90deg,#A9C8FF,#C9A8F0,#FF9EC1);--dash:rgba(59,45,92,.35);--input:rgba(255,255,255,.8);--modal:rgba(255,255,255,.94);--slot:rgba(255,255,255,.45);--orbHi:#fff;--orbLo:#F1E4FA}
+.app[data-sky=dusk]{color-scheme:dark;--text:#FFF7FB;--muted:#F1E2F4;--glass:rgba(40,28,90,.28);--glassB:rgba(255,255,255,.25);--activeBg:rgba(255,255,255,.92);--activeText:#3A2E6E;--card:rgba(40,28,90,.32);--cardB:rgba(255,255,255,.22);--shadow:0 20px 50px rgba(30,15,60,.3);--note:linear-gradient(135deg,rgba(201,184,255,.3),rgba(255,184,198,.28));--noteTitle:#FFD9C9;--ringA:#C9B8FF;--ringB:#FFB8A8;--track:rgba(255,255,255,.16);--orbGlow:0 0 50px rgba(255,184,198,.35);--counter:#FFE1D6;--counterGlow:0 0 40px rgba(255,184,198,.45);--ghost:rgba(255,255,255,.14);--ghostB:rgba(255,255,255,.3);--ghostText:#FFF7FB;--plus:linear-gradient(135deg,#C9B8FF,#FFB8C6 55%,#FFD2B0);--plusText:#2E2862;--plusShadow:0 10px 30px rgba(255,184,198,.4);--bar:linear-gradient(90deg,#C9B8FF,#FFB8C6,#FFD2B0);--dash:rgba(255,255,255,.45);--input:rgba(30,20,70,.45);--modal:rgba(56,40,104,.97);--slot:rgba(255,255,255,.1);--orbHi:rgba(255,255,255,.34);--orbLo:rgba(255,255,255,.07)}
+.app[data-sky=night]{color-scheme:dark;--text:#F2F4FF;--muted:#C9CEEA;--glass:rgba(255,255,255,.08);--glassB:rgba(255,255,255,.14);--activeBg:linear-gradient(135deg,#9FF2D8,#C9B8FF);--activeText:#1F1D48;--card:rgba(255,255,255,.07);--cardB:rgba(255,255,255,.14);--shadow:0 20px 50px rgba(5,8,30,.35);--note:linear-gradient(135deg,rgba(159,242,216,.16),rgba(201,184,255,.16));--noteTitle:#B9F5E2;--ringA:#9FF2D8;--ringB:#C9B8FF;--track:rgba(255,255,255,.1);--orbGlow:0 0 50px rgba(159,242,216,.25);--counter:#B9F5E2;--counterGlow:0 0 40px rgba(159,242,216,.4);--ghost:rgba(255,255,255,.08);--ghostB:rgba(255,255,255,.2);--ghostText:#F2F4FF;--plus:linear-gradient(135deg,#9FF2D8,#AFC8FF 55%,#C9B8FF);--plusText:#1F1D48;--plusShadow:0 10px 30px rgba(159,242,216,.35);--bar:linear-gradient(90deg,#9FF2D8,#AFC8FF,#C9B8FF);--dash:rgba(255,255,255,.32);--input:rgba(10,12,40,.45);--modal:rgba(32,30,76,.97);--slot:rgba(255,255,255,.06);--orbHi:rgba(255,255,255,.24);--orbLo:rgba(255,255,255,.04)}
+.app,.app *{transition:background-color 1.2s,color 1.2s,border-color 1.2s,box-shadow 1.2s}
+.sky{position:absolute;inset:0;pointer-events:none;transition:opacity 1.6s ease;opacity:0}
+.sky.day{background:linear-gradient(170deg,#9C8AD0,#C39BD8 40%,#EEB0D2 75%,#FFD8C8)}
+.sky.dusk{background:linear-gradient(170deg,#2E2862,#6A4F9E 45%,#C487B8 80%,#F7B9A8)}
+.sky.night{background:linear-gradient(180deg,#151A36,#1F1D48 60%,#2B2257)}
+.sky.r1{inset:auto;width:900px;height:260px;left:-120px;top:40px;border-radius:50%;background:linear-gradient(90deg,rgba(143,240,210,0),rgba(143,240,210,.55) 40%,rgba(170,200,255,.45) 70%,rgba(201,184,255,0));filter:blur(60px);transform:rotate(-12deg)}
+.sky.r2{inset:auto;width:800px;height:220px;right:-200px;top:260px;border-radius:50%;background:linear-gradient(90deg,rgba(201,184,255,0),rgba(201,184,255,.5) 45%,rgba(255,184,214,.4) 80%,rgba(255,184,214,0));filter:blur(70px);transform:rotate(10deg)}
+.sky.sun{inset:auto;width:600px;height:600px;left:-180px;bottom:-260px;border-radius:50%;background:radial-gradient(circle,rgba(255,240,220,.75),rgba(255,240,220,0) 65%)}
+.sky.stars{background-image:radial-gradient(rgba(255,255,255,.7) 1px,transparent 1.4px),radial-gradient(rgba(255,255,255,.35) 1px,transparent 1.4px);background-size:140px 140px,53px 53px;background-position:20px 30px,7px 11px}
+[data-sky=day] .sky.day,[data-sky=dusk] .sky.dusk,[data-sky=night] .sky.night{opacity:1}
+[data-sky=day] .r1,[data-sky=day] .r2{opacity:.45}[data-sky=dusk] .r1,[data-sky=dusk] .r2{opacity:.7}[data-sky=night] .r1,[data-sky=night] .r2{opacity:1}
+[data-sky=day] .sun{opacity:1}[data-sky=dusk] .sun{opacity:.45}
+[data-sky=dusk] .stars{opacity:.35}[data-sky=night] .stars{opacity:1}
+.wrap{position:relative;max-width:1200px;margin:0 auto;padding:env(safe-area-inset-top) max(clamp(14px,3vw,28px),env(safe-area-inset-right)) env(safe-area-inset-bottom) max(clamp(14px,3vw,28px),env(safe-area-inset-left))}
+header.top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;padding:22px 0}
+.brand{display:flex;align-items:center;gap:12px;font:500 22px Fredoka,sans-serif}
+.logo{width:42px;height:42px;border-radius:14px;display:grid;place-items:center;background:var(--activeBg)}
+.logo svg{fill:var(--activeText)}
+.glassbar{display:flex;flex-wrap:wrap;gap:4px;align-items:center;background:var(--glass);border:1px solid var(--glassB);padding:5px;border-radius:999px;backdrop-filter:blur(14px)}
+.glassbar a,.glassbar button{border:0;background:transparent;text-decoration:none;color:var(--text);padding:9px 16px;border-radius:999px;font-weight:600;font-size:14px;min-height:40px;display:inline-flex;align-items:center}
+.glassbar .on{background:var(--activeBg);color:var(--activeText);font-weight:700}
+.iconbtn{width:40px;justify-content:center;padding:0!important}
+.status{font-size:13px;color:var(--muted);padding:0 0 10px;min-height:20px}
+.card{background:var(--card);border:1px solid var(--cardB);backdrop-filter:blur(18px);border-radius:28px;box-shadow:var(--shadow)}
+.pill{padding:10px 18px;border-radius:999px;border:1px solid var(--glassB);background:var(--glass);font-weight:600;font-size:14px;min-height:44px}
+.pill.on{border-color:var(--ringA);background:var(--ghost);font-weight:700}
+.pill.add{border-style:dashed;border-color:var(--dash);background:transparent}
+.tabs{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:20px}
+.layout{display:flex;flex-wrap:wrap;gap:22px;padding-bottom:40px}
+.main{flex:3 1 520px;padding:32px clamp(18px,3vw,32px);display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center}
+.side{flex:1 1 280px;display:flex;flex-direction:column;gap:14px}
+.side .card{border-radius:24px;padding:16px;box-shadow:none}
+.ringbox{position:relative;width:210px;height:210px}
+.ringbox svg{position:absolute;inset:0}
+
+.orb{border-radius:50%;display:grid;place-items:center;font:600 20px Fredoka,sans-serif;color:#2A2250;box-shadow:var(--orbGlow)}
+h1{margin:0;font:500 clamp(28px,4vw,36px)/1.1 Fredoka,sans-serif;text-wrap:balance}
+.meta{color:var(--muted);font-size:15px}
+.count{font:500 clamp(64px,11vw,100px)/1 Fredoka,sans-serif;color:var(--counter);text-shadow:var(--counterGlow);cursor:text;user-select:none;font-variant-numeric:tabular-nums;border:0;background:none;padding:0}
+.countin{font:500 64px/1 Fredoka,sans-serif;width:5.5em;text-align:center;border-radius:20px;border:1px solid var(--cardB);background:var(--input);color:var(--counter)}
+.hint{font-size:13px;color:var(--muted)}
+.btnrow{display:flex;gap:12px;align-items:center;flex-wrap:wrap;justify-content:center}
+.ghost{min-width:60px;height:60px;border-radius:999px;border:1px solid var(--ghostB);background:var(--ghost);color:var(--ghostText);font-size:15px;font-weight:700;padding:0 18px}
+.ghost.round{width:60px;padding:0;font-size:26px}
+.plus{width:184px;height:68px;border-radius:999px;border:0;background:var(--plus);color:var(--plusText);font:600 26px Fredoka,sans-serif;box-shadow:var(--plusShadow)}
+.plus:active{transform:scale(.97)}
+.barwrap{width:100%;max-width:460px}
+.bar{height:10px;border-radius:999px;background:var(--track);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--bar);border-radius:999px;transition:width .3s}
+.barlabels{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--muted);margin-top:8px}
+.lbl{font-size:13px;color:var(--muted)}
+.big{font:500 24px Fredoka,sans-serif;margin-top:2px}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.note{background:var(--note)!important}
+.note b{color:var(--noteTitle)}
+.rows div{display:flex;justify-content:space-between;gap:10px;padding:5px 0;font-size:14px}
+.rows span:last-child{color:var(--muted);text-align:right}
+.btn{min-height:44px;padding:10px 16px;border-radius:999px;border:1px solid var(--ghostB);background:var(--ghost);color:var(--ghostText);font-weight:700;font-size:14px}
+.btn.primary{border:0;background:var(--plus);color:var(--plusText);box-shadow:var(--plusShadow)}
+.btn.dashed{border-style:dashed;border-color:var(--dash);background:transparent;color:var(--text)}
+.btn.danger{color:#C2416E}.app[data-sky=dusk] .btn.danger,.app[data-sky=night] .btn.danger{color:#FFB3C8}
+img.spr{display:block;width:100%;height:100%;object-fit:contain;object-position:center 75%}img.spr.px{image-rendering:pixelated}
+.orb.has{background:radial-gradient(circle at 35% 30%,var(--orbHi),var(--orbLo) 72%)}
+.ringbox .orb.has .spr{width:78%;height:78%}
+.ringbox .orb{overflow:visible}
+.gtoggle{position:absolute;right:6px;bottom:10px;width:40px;height:40px;border-radius:50%;border:1px solid var(--ghostB);background:var(--modal);color:var(--text);font-size:18px;font-weight:700}
+.slot img.spr{width:76%;height:66%;flex:none}
+.detail .orb.has{width:132px;height:132px}.detail .orb.has .spr{width:82%;height:82%}
+.prevrow{display:flex;gap:12px;align-items:flex-end}.prevrow label{flex:1}
+.sprprev{width:72px;height:72px;flex:none;display:grid;place-items:center;border-radius:18px;background:var(--slot);border:1px solid var(--cardB)}
+.sprprev .spr{width:86%;height:86%}
+.sprprev .hint{font-size:11px;line-height:1.2;padding:4px;text-align:center}
+.orb{position:relative}
+.orbbtn{border:0;background:none;padding:0;border-radius:50%;cursor:pointer;color:inherit}
+.ringbox .orbbtn{position:absolute;inset:24px}
+.ringbox .orbbtn .orb{position:absolute;inset:0;font-size:44px}
+.anim{position:absolute;left:11%;top:11%;width:78%;height:78%;object-fit:contain;object-position:center 80%;opacity:0;transition:opacity .25s;pointer-events:none}
+.anim.px{image-rendering:pixelated}
+.anim.on{opacity:1}
+.animated>.spr{opacity:0}
+.slot .anim{left:10%;top:6%;width:80%;height:66%}
+.stack{display:flex;flex-direction:column;gap:8px}
+.timercard{position:relative}.timercard .lbl{padding-right:40px}
+.tbtn{position:absolute;top:12px;right:12px;width:36px;height:36px;border-radius:50%;border:1px solid var(--ghostB);background:var(--ghost);color:var(--ghostText);display:grid;place-items:center}
+.banner{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:center;background:var(--note);border:1px solid var(--cardB);border-radius:20px;padding:10px 14px;font-size:14px;max-width:520px}
+.phases{margin:8px 0 0;padding-left:22px;font-size:14px}
+.phases li{padding:3px 0}
+.phases li>*{vertical-align:middle}
+.phases .pm{color:var(--muted);margin-left:6px}
+.phases .x{border:0;background:transparent;color:var(--muted);font-size:16px;min-width:32px;padding:0 6px;height:32px;border-radius:50%;margin-left:2px}
+.phases .x:hover{background:var(--ghost)}
+.empty{padding:48px 24px;text-align:center;max-width:560px;margin:20px auto 60px}
+.empty h2{font:500 30px Fredoka,sans-serif;margin:0 0 8px}
+/* vault */
+.boxcard{flex:3 1 520px;padding:22px clamp(14px,2.5vw,26px)}
+.boxhead{display:flex;align-items:center;gap:10px;margin-bottom:16px}
+.boxname{flex:1;text-align:center;font:500 22px Fredoka,sans-serif;background:transparent;border:1px solid transparent;border-radius:14px;padding:6px 10px;color:var(--text)}
+.boxname:hover,.boxname:focus{border-color:var(--cardB);background:var(--input);outline:none}
+.slots{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:clamp(6px,1.2vw,12px)}
+.slot{aspect-ratio:1;border-radius:18px;border:1px solid var(--cardB);background:var(--slot);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:4px;position:relative;color:var(--text)}
+.slot .orb{width:58%;aspect-ratio:1;font-size:clamp(11px,1.6vw,17px);box-shadow:none}
+.slot .nm{font-size:12px;font-weight:700;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.slot.dim{opacity:.22}
+.slot:disabled{cursor:default}
+.slot .g{position:absolute;top:6px;right:8px;font-size:12px;font-weight:700}
+.dots{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:16px}
+.dots button{min-width:36px;height:36px;border-radius:999px;border:1px solid var(--glassB);background:transparent;font-size:13px;font-weight:700;color:var(--text)}
+.dots button.on{background:var(--activeBg);color:var(--activeText);border-color:transparent}
+.dots button.hit{border-color:var(--ringB);border-width:2px}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted);font-weight:600}
+input.in,select.in,textarea.in{font-size:16px;min-height:44px;border-radius:14px;border:1px solid var(--cardB);background:var(--input);padding:9px 12px;color:var(--text);width:100%}
+textarea.in{min-height:84px;resize:vertical}
+.check{display:flex;align-items:center;gap:10px;font-size:14px;min-height:44px}
+.check input{width:20px;height:20px;accent-color:var(--ringB)}
+:focus-visible{outline:3px solid var(--ringB);outline-offset:2px}
+/* modal */
+.overlay{position:fixed;inset:0;background:rgba(10,8,30,.45);display:flex;align-items:flex-start;justify-content:center;padding:5vh 14px;overflow:auto;z-index:20;backdrop-filter:blur(4px)}
+.modal{background:var(--modal);color:var(--text);border:1px solid var(--cardB);border-radius:28px;width:100%;max-width:620px;padding:24px clamp(16px,3vw,28px);box-shadow:var(--shadow)}
+.modal h2{font:500 26px Fredoka,sans-serif;margin:0 0 4px}
+.fgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:16px 0}
+.fgrid .full{grid-column:1/-1}
+.mfoot{display:flex;flex-wrap:wrap;gap:10px;justify-content:flex-end;margin-top:8px}
+.oddsprev{font:500 20px Fredoka,sans-serif}
+.detail{display:flex;gap:18px;align-items:center;flex-wrap:wrap;margin:10px 0 6px}
+.detail .orb{width:96px;height:96px;font-size:30px}
+.dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 18px;margin:16px 0}
+.dl div{font-size:15px}.dl span{display:block;font-size:13px;color:var(--muted)}
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--modal);color:var(--text);border:1px solid var(--cardB);border-radius:999px;padding:10px 18px;font-size:14px;font-weight:600;z-index:30;box-shadow:var(--shadow)}
+.err{color:#C2416E;font-size:13px;font-weight:700}.app[data-sky=dusk] .err,.app[data-sky=night] .err{color:#FFB3C8}
+@media(max-width:600px){.fgrid,.dl{grid-template-columns:minmax(0,1fr)}.ringbox{width:180px;height:180px}.ringbox svg{width:180px;height:180px}.slot .nm{display:none}.slot .g{top:2px;right:4px;font-size:11px}.plus{width:150px}}
+@media(hover:none) and (pointer:coarse){.kbd{display:none}}
+@media(prefers-reduced-motion:reduce){.app,.app *,.sky{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="app" id="app" data-sky="night">
+  <div class="sky day"></div><div class="sky dusk"></div><div class="sky night"></div>
+  <div class="sky r1"></div><div class="sky r2"></div><div class="sky sun"></div><div class="sky stars"></div>
+  <div class="wrap">
+    <header class="top">
+      <div class="brand"><span class="logo"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8z"/></svg></span>Starfall</div>
+      <nav class="glassbar" aria-label="Sections">
+        <a href="#hunt" id="nav-hunt">Hunts</a>
+        <a href="#vault" id="nav-vault">My Shinies</a>
+      </nav>
+      <div class="glassbar" role="group" aria-label="Sky">
+        <button data-sky-pick="auto">Auto</button><button data-sky-pick="day">Day</button><button data-sky-pick="dusk">Dusk</button><button data-sky-pick="night">Night</button>
+        <button class="iconbtn" data-act="settings" aria-label="Settings and backups"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+      </div>
+    </header>
+    <div class="status" id="status" role="status">Opening Starfall…</div>
+    <main id="view"></main>
+  </div>
+</div>
+<script>
+{
+const $ = (s, r = document) => r.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const BOX = 30;
+
+// ---------- reference data ----------
+// base = 1 in N per roll; charm/masuda = extra rolls added
+const GAMES = [
+  {id:'gsc',  name:'Gold / Silver / Crystal',      gen:2, base:8192, charm:0, masuda:0, color:'#F5D77A'},
+  {id:'rse',  name:'Ruby / Sapphire / Emerald',    gen:3, base:8192, charm:0, masuda:0, color:'#F59AA8'},
+  {id:'frlg', name:'FireRed / LeafGreen',          gen:3, base:8192, charm:0, masuda:0, color:'#FFB38A'},
+  {id:'dppt', name:'Diamond / Pearl / Platinum',   gen:4, base:8192, charm:0, masuda:4, color:'#AFC8FF'},
+  {id:'hgss', name:'HeartGold / SoulSilver',       gen:4, base:8192, charm:0, masuda:4, color:'#FFE08A'},
+  {id:'bw',   name:'Black / White',                gen:5, base:8192, charm:0, masuda:5, color:'#C7C3D6'},
+  {id:'b2w2', name:'Black 2 / White 2',            gen:5, base:8192, charm:2, masuda:5, color:'#9FB4D8'},
+  {id:'xy',   name:'X / Y',                        gen:6, base:4096, charm:2, masuda:5, color:'#A8D8FF'},
+  {id:'oras', name:'Omega Ruby / Alpha Sapphire',  gen:6, base:4096, charm:2, masuda:5, color:'#FF9EB0'},
+  {id:'sm',   name:'Sun / Moon',                   gen:7, base:4096, charm:2, masuda:5, color:'#FFC98A'},
+  {id:'usum', name:'Ultra Sun / Ultra Moon',       gen:7, base:4096, charm:2, masuda:5, color:'#F0A8E0'},
+  {id:'lgpe', name:"Let's Go Pikachu / Eevee",     gen:7, base:4096, charm:2, masuda:0, color:'#FFE27A'},
+  {id:'swsh', name:'Sword / Shield',               gen:8, base:4096, charm:2, masuda:5, color:'#9FD8F2'},
+  {id:'bdsp', name:'Brilliant Diamond / Shining Pearl', gen:8, base:4096, charm:2, masuda:5, color:'#B9C8FF'},
+  {id:'pla',  name:'Legends: Arceus',              gen:8, base:4096, charm:3, masuda:0, color:'#C9E4B0'},
+  {id:'sv',   name:'Scarlet / Violet',             gen:9, base:4096, charm:2, masuda:5, color:'#FFAFA0'},
+  {id:'other',name:'Other game',                   gen:0, base:0,    charm:0, masuda:0, color:'#D9CCFF'}
+];
+const GAME = Object.fromEntries(GAMES.map(g => [g.id, g]));
+// methods: std = odds come from the game (base + charm), masuda adds rolls; others need odds typed in
+const METHODS = [
+  {n:'Random encounters', std:true}, {n:'Soft resets', std:true}, {n:'Masuda method', std:true, masuda:true},
+  {n:'Chain fishing'}, {n:'Poké Radar'}, {n:'DexNav'}, {n:'Horde encounters'}, {n:'Friend Safari'},
+  {n:'SOS chaining'}, {n:'Catch combo'}, {n:'Dynamax Adventures'}, {n:'Mass outbreak'}, {n:'Sandwich / Sparkling Power'},
+  {n:'Egg (other)', std:true}, {n:'Raid'}, {n:'Event / gift'}, {n:'Trade'}, {n:'Other'}
+];
+const METHOD = Object.fromEntries(METHODS.map(m => [m.n, m]));
+const BALLS = ['Poké Ball','Great Ball','Ultra Ball','Master Ball','Premier Ball','Luxury Ball','Heal Ball','Net Ball','Dive Ball','Nest Ball','Repeat Ball','Timer Ball','Quick Ball','Dusk Ball','Cherish Ball','Friend Ball','Level Ball','Lure Ball','Heavy Ball','Love Ball','Fast Ball','Moon Ball','Dream Ball','Beast Ball','Safari Ball','Sport Ball','Park Ball','Strange Ball','Other'];
+const NATURES = ['Hardy','Lonely','Brave','Adamant','Naughty','Bold','Docile','Relaxed','Impish','Lax','Timid','Hasty','Serious','Jolly','Naive','Modest','Mild','Quiet','Bashful','Rash','Calm','Gentle','Sassy','Careful','Quirky'];
+const GENDERS = [['','Unknown'],['m','Male ♂'],['f','Female ♀'],['n','Genderless']];
+const GSYM = {m:'♂', f:'♀', n:'', '':''};
+
+// ---------- state ----------
+const docs = new Map();            // id -> plain object
+let mode = 'loading';              // 'db' | 'local' | 'loading'
+let col = null, downloads = null;
+let ready = false;
+const pending = new Map(), inflight = new Set(), countTimers = new Map();
+const undoStack = [];
+let lastPress = 0, editingCount = false, curBox = 0, modalOpen = false;
+const filt = {q:'', game:'', ball:'', method:'', gender:''};
+
+const S = () => Object.assign({sky:'auto', colorByGame:true, guardMs:200, activeHunt:null, boxNames:[], idleMin:5, autoStart:true, spriteStyle:'game', animated:true, cries:true, cryVolume:60}, docs.get('settings') || {});
+const hunts = () => [...docs.entries()].filter(([id]) => id.startsWith('h_')).map(([id, d]) => ({...d, id}));
+const shinies = () => [...docs.entries()].filter(([id]) => id.startsWith('s_')).map(([id, d]) => ({...d, id}));
+const activeHunts = () => hunts().filter(h => h.status !== 'done').sort((a, b) => (a.created || 0) - (b.created || 0));
+const newId = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+// ---------- odds ----------
+function oddsOf(h) {
+  const m = METHOD[h.method];
+  const g = GAME[h.game];
+  if (h.customOdds > 0) return h.customOdds;
+  if (!m || !m.std || !g || !g.base) return null;
+  let rolls = 1;
+  if (h.charm && g.charm) rolls += g.charm;
+  if (m.masuda && g.masuda) rolls += g.masuda;
+  return 1 / (1 - Math.pow(1 - 1 / g.base, rolls));
+}
+const luck = (n, odds) => 1 - Math.pow(1 - 1 / odds, n);
+const toReach = (target, odds) => Math.ceil(Math.log(1 - target) / Math.log(1 - 1 / odds));
+const fmt = n => Math.round(n).toLocaleString();
+
+// ---------- timer ----------
+const elapsed = (h, now = Date.now()) => (h.timeMs || 0) + (h.runningSince ? Math.max(0, now - h.runningSince) : 0);
+function clock(ms) {
+  const s = Math.floor(ms / 1000), hh = Math.floor(s / 3600), mm = Math.floor(s % 3600 / 60), ss = s % 60;
+  return `${hh}:${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}`;
+}
+function dur(ms) {
+  const m = Math.round(ms / 60000);
+  if (m < 60) return `${Math.max(1, m)} min`;
+  const h = Math.floor(m / 60), r = m % 60;
+  return r ? `${h}h ${r}m` : `${h}h`;
+}
+function patch(id, p) { put(id, {...docs.get(id), ...p}); }
+function startTimer(h) { if (!h.runningSince) { const now = Date.now(); patch(h.id, {runningSince: now, lastActivity: now, lastIdle: null}); } }
+function pauseTimer(h, at = Date.now()) { if (h.runningSince) patch(h.id, {timeMs: (h.timeMs || 0) + Math.max(0, at - h.runningSince), runningSince: null}); }
+function checkIdle() {
+  const min = S().idleMin; if (!min || !ready) return false;
+  let changed = false;
+  for (const h of activeHunts()) {
+    if (!h.runningSince || countTimers.has(h.id)) continue;
+    const last = Math.max(h.lastActivity || 0, h.runningSince), pauseAt = last + min * 60000;
+    if (Date.now() >= pauseAt) {
+      patch(h.id, {timeMs: (h.timeMs || 0) + Math.max(0, pauseAt - h.runningSince), runningSince: null, lastIdle: {ms: pauseAt - last, at: pauseAt}});
+      changed = true;
+    }
+  }
+  return changed;
+}
+const lastPhaseCount = h => (h.phases && h.phases.length) ? h.phases[h.phases.length - 1].count : 0;
+const lastPhaseTime = h => (h.phases && h.phases.length) ? (h.phases[h.phases.length - 1].timeMs || 0) : 0;
+
+// ---------- storage: kept on this device, synced through Dropbox ----------
+const LS_DOCS = 'starfall.docs.v1';
+function setStatus(t) { $('#status').textContent = t; }
+function saveLocalAll() {
+  try { localStorage.setItem(LS_DOCS, JSON.stringify(Object.fromEntries(docs))); }
+  catch (e) { setStatus('This device’s storage is full — save a backup and remove some old entries.'); }
+}
+let saveT = null;
+const saveSoon = () => { clearTimeout(saveT); saveT = setTimeout(saveLocalAll, 120); };
+function queue(id) { saveSoon(); DBX.mark(id); }
+function put(id, data) { docs.set(id, data); queue(id); }
+function del(id) { docs.delete(id); queue(id); }
+const busy = id => countTimers.has(id) || DBX.dirty.has(id);
+const report = msg => { try { console.warn('Starfall:', msg); } catch (e) {} };
+
+// Dropbox, straight from the browser (OAuth with PKCE, no server needed).
+// Files live in the app's own Dropbox folder: /docs/<id>.json — the same layout the computer version uses.
+const DBX = {
+  get key() { return localStorage.getItem('sf.dbx.key') || ''; },
+  tok: JSON.parse(localStorage.getItem('sf.dbx.tok') || 'null'),
+  revs: JSON.parse(localStorage.getItem('sf.dbx.revs') || '{}'),
+  cursor: localStorage.getItem('sf.dbx.cursor') || '',
+  dirty: new Set(JSON.parse(localStorage.getItem('sf.dbx.dirty') || '[]')),
+  last: Number(localStorage.getItem('sf.dbx.last') || 0),
+  busy: false, timer: null, error: '',
+  get connected() { return !!(this.tok && this.tok.refresh); },
+  persist() {
+    localStorage.setItem('sf.dbx.tok', JSON.stringify(this.tok));
+    localStorage.setItem('sf.dbx.revs', JSON.stringify(this.revs));
+    localStorage.setItem('sf.dbx.cursor', this.cursor);
+    localStorage.setItem('sf.dbx.dirty', JSON.stringify([...this.dirty]));
+    localStorage.setItem('sf.dbx.last', String(this.last));
+  },
+  redirectUri: () => location.origin + location.pathname,
+  mark(id) { if (!this.connected) return; this.dirty.add(id); this.persist(); this.soon(2000); },
+  soon(ms) { clearTimeout(this.timer); this.timer = setTimeout(() => this.sync(), ms); },
+  async connect(key) {
+    localStorage.setItem('sf.dbx.key', key.trim());
+    const verifier = b64url(crypto.getRandomValues(new Uint8Array(48)));
+    const challenge = b64url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))));
+    sessionStorage.setItem('sf.dbx.verifier', verifier);
+    location.href = 'https://www.dropbox.com/oauth2/authorize?' + new URLSearchParams({client_id: key.trim(), response_type: 'code', code_challenge: challenge,
+      code_challenge_method: 'S256', token_access_type: 'offline', redirect_uri: this.redirectUri()});
+  },
+  async finishConnect(code) {
+    const r = await fetch('https://api.dropboxapi.com/oauth2/token', {method: 'POST', body: new URLSearchParams({code, grant_type: 'authorization_code',
+      client_id: this.key, code_verifier: sessionStorage.getItem('sf.dbx.verifier') || '', redirect_uri: this.redirectUri()})});
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error_description || 'Dropbox said no');
+    this.tok = {access: j.access_token, refresh: j.refresh_token, exp: Date.now() + j.expires_in * 1000};
+    this.cursor = ''; this.revs = {}; this.firstSync = true;
+    for (const id of docs.keys()) this.dirty.add(id);   // local entries Dropbox doesn't have yet get uploaded
+    this.persist();
+  },
+  disconnect() { this.tok = null; this.cursor = ''; this.revs = {}; this.dirty.clear(); this.persist(); },
+  async token() {
+    if (this.tok.exp - Date.now() > 60000) return this.tok.access;
+    const r = await fetch('https://api.dropboxapi.com/oauth2/token', {method: 'POST', body: new URLSearchParams({grant_type: 'refresh_token', refresh_token: this.tok.refresh, client_id: this.key})});
+    const j = await r.json();
+    if (!r.ok) { if (r.status === 400) { this.disconnect(); throw new Error('Dropbox access was removed — connect again in Settings'); } throw new Error('Dropbox is unreachable'); }
+    this.tok.access = j.access_token; this.tok.exp = Date.now() + j.expires_in * 1000; this.persist();
+    return this.tok.access;
+  },
+  async rpc(path, body) {
+    const r = await fetch('https://api.dropboxapi.com/2/' + path, {method: 'POST', headers: {Authorization: 'Bearer ' + await this.token(), 'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+    const text = await r.text(); let j = {}; try { j = JSON.parse(text); } catch (e) {}
+    if (!r.ok) { const err = new Error(j.error_summary || text || r.statusText); err.summary = j.error_summary || ''; err.status = r.status; throw err; }
+    return j;
+  },
+  async content(path, arg, body) {
+    const h = {Authorization: 'Bearer ' + await this.token(), 'Dropbox-API-Arg': JSON.stringify(arg)};
+    if (body !== undefined) h['Content-Type'] = 'application/octet-stream';
+    const r = await fetch('https://content.dropboxapi.com/2/' + path, {method: 'POST', headers: h, body});
+    if (!r.ok) { const t = await r.text(); const err = new Error(t || r.statusText); err.status = r.status; err.summary = t; throw err; }
+    return r;
+  },
+  async push() {
+    for (const id of [...this.dirty]) {
+      const data = docs.get(id);
+      try {
+        if (data) {
+          const r = await this.content('files/upload', {path: `/docs/${id}.json`, mode: 'overwrite', mute: true}, JSON.stringify(data));
+          this.revs[id] = (await r.json()).rev;
+        } else {
+          try { await this.rpc('files/delete_v2', {path: `/docs/${id}.json`}); } catch (e) { if (!/not_found/.test(e.summary)) throw e; }
+          delete this.revs[id];
+        }
+        if (docs.get(id) === data) this.dirty.delete(id);   // unchanged while uploading
+      } catch (e) { if (e.status === 429) break; throw e; }
+    }
+    this.persist();
+  },
+  async pull() {
+    let res;
+    if (!this.cursor) {
+      try { res = await this.rpc('files/list_folder', {path: '/docs', recursive: false}); }
+      catch (e) { if (/not_found/.test(e.summary)) return; throw e; }
+    } else {
+      try { res = await this.rpc('files/list_folder/continue', {cursor: this.cursor}); }
+      catch (e) { if (/reset/.test(e.summary)) { this.cursor = ''; return this.pull(); } throw e; }
+    }
+    let changed = false;
+    for (;;) {
+      for (const e of res.entries) {
+        const m = /^([hs]_[A-Za-z0-9_-]{1,64}|settings)\.json$/.exec(e.name); if (!m) continue;
+        const id = m[1];
+        if (this.dirty.has(id) || countTimers.has(id)) continue;      // our own newer change wins
+        if (e['.tag'] === 'deleted') { if (docs.has(id)) { docs.delete(id); changed = true; } delete this.revs[id]; continue; }
+        if (e['.tag'] !== 'file' || this.revs[id] === e.rev) continue;
+        const r = await this.content('files/download', {path: e.path_lower});
+        try { docs.set(id, JSON.parse(await r.text())); this.revs[id] = e.rev; changed = true; } catch (err) { report('bad file ' + e.name); }
+      }
+      this.cursor = res.cursor;
+      if (!res.has_more) break;
+      res = await this.rpc('files/list_folder/continue', {cursor: this.cursor});
+    }
+    if (changed) { saveLocalAll(); if (!modalOpen && !editingCount) render(); else staleView = true; }
+  },
+  async sync() {
+    if (!this.connected || this.busy || !navigator.onLine) return;
+    this.busy = true;
+    try {
+      if (this.firstSync) { this.firstSync = false; await this.pull(); }   // Dropbox's copies win on first connect
+      await this.push(); await this.pull();
+      this.last = Date.now(); this.error = ''; this.persist();
+      if ($('#status').dataset.dbx) { setStatus(''); delete $('#status').dataset.dbx; }
+    } catch (e) {
+      this.error = e.message || 'Sync failed';
+      setStatus('Dropbox sync paused: ' + this.error); $('#status').dataset.dbx = '1';
+    } finally { this.busy = false; }
+  }
+};
+const b64url = bytes => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
+let INFO = {};
+async function start() {
+  mode = 'device'; setStatus('');
+  try { const o = JSON.parse(localStorage.getItem(LS_DOCS) || '{}'); for (const k in o) docs.set(k, o[k]); } catch (e) {}
+  ready = true; render();
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  const q = new URLSearchParams(location.search);
+  if (q.get('code')) {
+    history.replaceState(null, '', location.pathname + location.hash);
+    try { await DBX.finishConnect(q.get('code')); toast('Connected to Dropbox ✦'); } catch (e) { setStatus('Couldn’t connect to Dropbox: ' + e.message); }
+  } else if (q.get('error')) { history.replaceState(null, '', location.pathname + location.hash); setStatus('Dropbox connection was cancelled.'); }
+  if (DBX.connected) {
+    DBX.sync();
+    setInterval(() => { if (document.visibilityState === 'visible') DBX.sync(); }, 15000);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') DBX.sync(); else { saveLocalAll(); DBX.sync(); } });
+    window.addEventListener('online', () => DBX.sync());
+  } else if (!docs.size) setStatus('Tip: connect Dropbox in Settings to share your hunts with your computers.');
+}
+
+// ---------- sky ----------
+function skyNow(choice) {
+  if (choice !== 'auto') return choice;
+  const h = new Date().getHours();
+  if (h >= 8 && h < 17) return 'day';
+  if ((h >= 17 && h < 20) || (h >= 6 && h < 8)) return 'dusk';
+  return 'night';
+}
+function applySky() {
+  const choice = S().sky;
+  $('#app').dataset.sky = skyNow(choice);
+  document.querySelectorAll('[data-sky-pick]').forEach(b => {
+    const on = b.dataset.skyPick === choice;
+    b.classList.toggle('on', on); b.setAttribute('aria-pressed', on);
+  });
+}
+setInterval(applySky, 60000);
+
+// ---------- sprites & cries: full-quality files straight from PokeAPI on GitHub ----------
+const RAW = 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/';
+let DEX = null, IDX = null, KEY2SID = new Map();
+const NAME2KEY = new Map(), LOOSE = new Map();
+const loose = n => String(n || '').toLowerCase().normalize('NFD').replace(/[^a-z0-9♀♂]/g, '');
+const keyFor = name => { const t = String(name || '').trim().toLowerCase(); return NAME2KEY.get(t) || LOOSE.get(loose(t)); };
+const PIXEL = new Set(['gsc', 'rse', 'frlg', 'dppt', 'hgss', 'bw', 'b2w2']);
+const ANIMATED = new Set(['gsc', 'bw', 'b2w2', 'xy', 'oras', 'sm', 'usum', 'lgpe', 'swsh', 'bdsp', 'pla', 'sv']);
+const Vv = 'versions/', HOME = 'other/home/shiny', SHOWDOWN = 'other/showdown/shiny';
+// stills: the game's own sprites; the 3D games use HOME renders (same models, but light still images)
+const STILL = {gsc: [Vv + 'generation-ii/crystal/transparent/shiny'], rse: [Vv + 'generation-iii/emerald/shiny'], frlg: [Vv + 'generation-iii/firered-leafgreen/shiny'],
+  dppt: [Vv + 'generation-iv/platinum/shiny'], hgss: [Vv + 'generation-iv/heartgold-soulsilver/shiny'], bw: [Vv + 'generation-v/black-white/shiny'], b2w2: [Vv + 'generation-v/black-white/shiny'],
+  xy: [Vv + 'generation-vi/x-y/shiny'], oras: [Vv + 'generation-vi/omega-ruby-alpha-sapphire/shiny'],
+  sm: [HOME], usum: [HOME], lgpe: [HOME], swsh: [HOME], bdsp: [HOME], pla: [HOME], sv: [HOME]};
+const ANIM = {gsc: [Vv + 'generation-ii/crystal/animated/shiny'], bw: [Vv + 'generation-v/black-white/animated/shiny'], b2w2: [Vv + 'generation-v/black-white/animated/shiny'],
+  xy: [SHOWDOWN], oras: [SHOWDOWN], sm: [SHOWDOWN, Vv + 'generation-vii/ultra-sun-ultra-moon/shiny'], usum: [SHOWDOWN, Vv + 'generation-vii/ultra-sun-ultra-moon/shiny'],
+  lgpe: [Vv + 'generation-vii/lets-go-pikachu-lets-go-eevee/shiny'], swsh: [Vv + 'generation-viii/sword-shield/shiny'],
+  bdsp: [Vv + 'generation-viii/brilliant-diamond-shining-pearl/shiny'], pla: [Vv + 'generation-viii/legends-arceus/shiny'], sv: [Vv + 'generation-ix/scarlet-violet/shiny']};
+Promise.all([fetch('dex.json').then(r => r.json()), fetch('sprite-index.json').then(r => r.json())]).then(([d, ix]) => {
+  DEX = d;
+  for (const [n, k, sid] of d.names) { KEY2SID.set(k, sid); NAME2KEY.set(n.toLowerCase(), k); const l = loose(n); if (l && !LOOSE.has(l)) LOOSE.set(l, k); }
+  IDX = {sets: {}, cries: {latest: new Set(ix.cries.latest), legacy: new Set(ix.cries.legacy)}};
+  for (const [f, v] of Object.entries(ix.sets)) IDX.sets[f] = {ext: v.ext, keys: new Set(v.keys), female: new Set(v.female), odd: v.odd};
+  if (!modalOpen && !editingCount) render();
+}).catch(e => report('dex: ' + e));
+function fileIn(folder, key, female) {
+  const f = IDX && IDX.sets[folder]; if (!f) return '';
+  if (female && f.female.has(key)) return `${RAW}${folder}/female/${key}.${f.odd[key + 'f'] || f.ext}`;
+  return f.keys.has(key) ? `${RAW}${folder}/${key}.${f.odd[key] || f.ext}` : '';
+}
+function spriteUrl(name, female, game, still) {
+  const k = DEX && IDX && keyFor(name); if (!k) return '';
+  const folders = [];
+  if (S().spriteStyle !== 'base') { if (!still) folders.push(...(ANIM[game] || [])); folders.push(...(STILL[game] || [])); }
+  folders.push('shiny');
+  for (const f of folders) { const u = fileIn(f, k, female); if (u) return u; }
+  return '';
+}
+const hasFemale = name => { const k = keyFor(name); return !!(k && IDX && IDX.sets.shiny.female.has(k)); };
+const pxClass = game => (S().spriteStyle === 'base' || PIXEL.has(game) || !GAME[game] || game === 'other') ? ' px' : '';
+function sprite(name, female, game, cls = 'spr') {
+  const u = spriteUrl(name, female, game, true);
+  return u ? `<img class="${cls}${pxClass(game)}" src="${u}" alt="" loading="lazy" data-n="${esc(name)}">` : '';
+}
+function orb(name, female, game, cls = '') {
+  const anim = S().animated !== false && ANIMATED.has(game);
+  const u = spriteUrl(name, female, game, !anim);
+  return u ? `<span class="orb has ${cls}"><img class="spr big${pxClass(game)}" src="${u}" alt="" data-n="${esc(name)}"></span>`
+           : `<span class="orb ${cls}" style="${orbStyle(name)}" aria-hidden="true">${initials(name)}</span>`;
+}
+const animImg = () => '';
+document.addEventListener('error', e => {
+  const t = e.target;
+  if (t && t.tagName === 'IMG' && t.classList.contains('spr')) {
+    const n = t.dataset.n || '?', o = t.closest('.orb');
+    if (o) { o.classList.remove('has'); o.setAttribute('style', orbStyle(n)); o.textContent = String(n).trim().slice(0, 2); }
+    else { const s = document.createElement('span'); s.className = 'orb'; s.setAttribute('style', orbStyle(n)); s.textContent = String(n).trim().slice(0, 2); t.replaceWith(s); }
+  }
+}, true);
+let actx = null, lastCry = null;
+const cryBuf = new Map();
+function audioCtx() {
+  if (!actx) { const C = window.AudioContext || window.webkitAudioContext; if (!C) return null; actx = new C(); }
+  if (actx.state === 'suspended') actx.resume().catch(() => {});
+  return actx;
+}
+async function playCry(name, game) {
+  if (!DEX || !IDX || S().cries === false) return;
+  const ctx = audioCtx(); if (!ctx) return;
+  const k = keyFor(name); if (!k) return;
+  const sid = String(KEY2SID.get(k) || ''), num = /^\d+$/.test(k) ? k : sid;
+  let url = '';
+  if (PIXEL.has(game) && IDX.cries.legacy.has(sid)) url = `cries/legacy/${sid}.mp3`;
+  else if (IDX.cries.latest.has(num)) url = `cries/latest/${num}.mp3`;
+  else if (IDX.cries.latest.has(sid)) url = `cries/latest/${sid}.mp3`;
+  if (!url) return;
+  try {
+    let buf = cryBuf.get(url);
+    if (!buf) { const r = await fetch(url); if (!r.ok) return; buf = await ctx.decodeAudioData(await r.arrayBuffer()); cryBuf.set(url, buf); }
+    if (lastCry) try { lastCry.stop(); } catch (e) {}
+    const src = ctx.createBufferSource(), gain = ctx.createGain();
+    gain.gain.value = (S().cryVolume ?? 60) / 100;
+    src.buffer = buf; src.connect(gain); gain.connect(ctx.destination); src.start(); lastCry = src;
+  } catch (e) {}
+}
+
+function nameOptions() {
+  const used = shinies().map(s => s.species).concat(hunts().map(h => h.target));
+  const all = DEX ? DEX.names.map(n => n[0]) : [];
+  const set = new Set(all.map(n => n.toLowerCase()));
+  for (const u of used) if (u && !set.has(u.toLowerCase())) { set.add(u.toLowerCase()); all.push(u); }
+  return all.map(n => `<option value="${esc(n)}">`).join('');
+}
+function livePreview(input, box, femaleFn, gameFn) {
+  const upd = () => {
+    const v = input.value.trim(); const s = sprite(v, femaleFn && femaleFn(), gameFn && gameFn());
+    box.innerHTML = s || (v ? `<span class="hint">${DEX ? 'No sprite found' : ''}</span>` : '');
+  };
+  input.addEventListener('input', upd); upd(); return upd;
+}
+
+// ---------- helpers ----------
+function orbStyle(name) {
+  let h = 0; for (const c of String(name || '?')) h = (h * 31 + c.charCodeAt(0)) % 360;
+  return `background:linear-gradient(135deg,hsl(${h} 85% 84%),hsl(${(h + 50) % 360} 80% 76%))`;
+}
+const initials = n => esc(String(n || '?').trim().slice(0, 2));
+function toast(t) {
+  const old = $('.toast'); if (old) old.remove();
+  const d = document.createElement('div'); d.className = 'toast'; d.setAttribute('role', 'status'); d.textContent = t;
+  $('#app').appendChild(d); setTimeout(() => d.remove(), 3200);
+}
+const opts = (list, sel) => list.map(o => { const [v, l] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(v)}"${v === sel ? ' selected' : ''}>${esc(l)}</option>`; }).join('');
+const gameOpts = sel => GAMES.map(g => `<option value="${g.id}"${g.id === sel ? ' selected' : ''}>${esc(g.name)}</option>`).join('');
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+
+// ---------- render ----------
+function render() {
+  applySky();
+  const view = location.hash === '#vault' ? 'vault' : 'hunt';
+  $('#nav-hunt').classList.toggle('on', view === 'hunt');
+  $('#nav-vault').classList.toggle('on', view === 'vault');
+  if (!ready) { $('#view').innerHTML = ''; return; }
+  if (view === 'hunt') { if (!editingCount) renderHunt(); } else renderVault();
+}
+
+function currentHunt() {
+  const list = activeHunts();
+  const s = S();
+  return list.find(h => h.id === s.activeHunt) || list[0] || null;
+}
+
+function renderHunt() {
+  const list = activeHunts();
+  const h = currentHunt();
+  if (!h) {
+    $('#view').innerHTML = `<div class="card empty"><h2>Start your first hunt</h2>
+      <p class="meta">Pick a target, a game and a method. Starfall works out your odds and keeps count.</p>
+      <div class="btnrow" style="margin-top:18px"><button class="btn primary" data-act="new-hunt">+ New hunt</button>
+      <button class="btn dashed" data-act="add-shiny">Add a shiny I already caught</button></div></div>`;
+    return;
+  }
+  const g = GAME[h.game] || GAME.other;
+  const odds = oddsOf(h);
+  const started = h.created ? new Date(h.created).toLocaleDateString() : '—';
+  $('#view').innerHTML = `
+  <div class="tabs" role="tablist" aria-label="Your hunts">
+    ${list.map(x => `<button class="pill${x.id === h.id ? ' on' : ''}" role="tab" aria-selected="${x.id === h.id}" data-act="pick-hunt" data-id="${esc(x.id)}">${esc(x.target)} · ${fmt(x.count || 0)}</button>`).join('')}
+    <button class="pill add" data-act="new-hunt">+ New hunt</button>
+  </div>
+  <div class="layout">
+    <section class="card main" aria-label="Counter">
+      <div class="ringbox">
+        <svg width="210" height="210" viewBox="0 0 210 210" aria-hidden="true">
+          <defs><linearGradient id="rg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style="stop-color:var(--ringA)"/><stop offset="1" style="stop-color:var(--ringB)"/></linearGradient></defs>
+          <circle cx="105" cy="105" r="94" fill="none" style="stroke:var(--track)" stroke-width="8"/>
+          <circle id="ring" cx="105" cy="105" r="94" fill="none" stroke="url(#rg)" stroke-width="8" stroke-linecap="round" stroke-dasharray="0 590.6" transform="rotate(-90 105 105)"/>
+        </svg>
+        <button class="orbbtn" data-act="cry" aria-label="Play ${esc(h.target)}’s cry">${orb(h.target, h.spriteF, h.game)}</button>
+        ${hasFemale(h.target, h.game) ? `<button class="gtoggle" data-act="sprite-gender" aria-label="Show ${h.spriteF ? 'male' : 'female'} sprite">${h.spriteF ? '♀' : '♂'}</button>` : ''}
+      </div>
+      <div><h1>${esc(h.target)}</h1>
+        <div class="meta">${esc(g.name)} · ${esc(h.method)}${h.charm && g.charm ? ' · ✦ Shiny Charm' : ''}</div></div>
+      ${h.lastIdle ? `<div class="banner" role="status"><span>Timer paused after ${dur(h.lastIdle.ms)} with no encounters.</span>
+        <span class="btnrow"><button class="btn" data-act="take-back">Take back ${dur(h.lastIdle.ms)}</button><button class="btn dashed" data-act="keep-idle">Keep it</button></span></div>` : ''}
+      <button class="count" id="count" title="Double-click to type a count" aria-label="Encounter count, double-click to edit">0</button>
+      <div class="btnrow">
+        <button class="ghost round" data-act="dec" aria-label="Minus one">−</button>
+        <button class="plus" data-act="inc">+1</button>
+        <button class="ghost" data-act="undo" id="undo">Undo</button>
+      </div>
+      <div class="hint" id="phaseline"></div>
+      <div class="hint kbd">Space or + to count · − to take one off · Ctrl+Z to undo</div>
+      <div class="barwrap">
+        <div class="bar"><i id="bar" style="width:0"></i></div>
+        <div class="barlabels"><span id="luck"></span><span id="ofodds"></span></div>
+      </div>
+    </section>
+    <aside class="side">
+      <div class="two">
+        <div class="card"><div class="lbl">Odds</div><div class="big">${odds ? '1 / ' + fmt(odds) : 'Not set'}</div></div>
+        <div class="card timercard">
+          <div class="lbl" id="timerstate">${h.runningSince ? 'Hunt time' : 'Hunt time (paused)'}</div>
+          <div class="big" id="timer">${clock(elapsed(h))}</div>
+          <button class="tbtn" data-act="timer" aria-label="${h.runningSince ? 'Pause timer' : 'Start timer'}">${h.runningSince
+            ? '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>'
+            : '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>'}</button>
+        </div>
+      </div>
+      <div class="card note"><b>Still to go…</b><div id="togo" style="font-size:14px;margin-top:4px"></div></div>
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b style="font-size:14px">Phases</b><button class="btn" data-act="phase" style="min-height:36px;padding:6px 14px">+ Log a phase</button></div>
+        ${(h.phases || []).length ? `<ol class="phases">${h.phases.map((p, i) => `<li><span>${esc(p.species)}${p.shinyId ? ' ✦' : ''}</span><span class="pm">at ${fmt(p.count)}${i ? ` (+${fmt(p.count - h.phases[i - 1].count)})` : ''}</span><button class="x" data-act="del-phase" data-i="${i}" aria-label="Remove phase ${i + 1}">×</button></li>`).join('')}</ol>`
+          : `<p class="hint" style="margin:6px 0 0">Found a shiny that isn’t ${esc(h.target)}? Log it as a phase — your count keeps going.</p>`}
+      </div>
+      <div class="card rows">
+        <div><span>Game</span><span>${esc(g.name)}</span></div>
+        <div><span>Method</span><span>${esc(h.method)}</span></div>
+        <div><span>Shiny Charm</span><span>${!g.charm && g.id !== 'other' ? 'Not in this game' : h.charm ? 'Yes' : 'No'}</span></div>
+        <div><span>Started</span><span>${esc(started)}</span></div>
+      </div>
+      <button class="btn primary" data-act="found">✦ Found it!</button>
+      <div class="two">
+        <button class="btn" data-act="edit-hunt">Edit hunt</button>
+        <button class="btn" data-act="set-count">Set count</button>
+      </div>
+      <button class="btn dashed" data-act="add-shiny">+ Add a shiny I already caught</button>
+    </aside>
+  </div>`;
+  updateCounter(h);
+}
+
+function updateCounter(h) {
+  const el = $('#count'); if (!el) return;
+  const n = h.count || 0, odds = oddsOf(h);
+  el.textContent = fmt(n);
+  const tab = document.querySelector(`.pill[data-id="${CSS.escape(h.id)}"]`);
+  if (tab) tab.textContent = `${h.target} · ${fmt(n)}`;
+  $('#undo').disabled = !undoStack.some(u => u.id === h.id);
+  const np = (h.phases || []).length;
+  $('#phaseline').textContent = np ? `On phase ${np + 1} · ${fmt(n - lastPhaseCount(h))} since the last one` : '';
+  if (!odds) {
+    $('#ring').setAttribute('stroke-dasharray', '0 590.6'); $('#bar').style.width = '0';
+    $('#luck').textContent = 'Set the odds in “Edit hunt” to see your luck'; $('#ofodds').textContent = '';
+    $('#togo').textContent = 'Add this method’s odds to see how far you have left.';
+    return;
+  }
+  const frac = Math.min(1, n / odds), p = luck(n, odds);
+  $('#ring').setAttribute('stroke-dasharray', (frac * 590.6).toFixed(1) + ' 590.6');
+  $('#bar').style.width = (frac * 100).toFixed(1) + '%';
+  $('#luck').textContent = (p * 100).toFixed(1) + '% of hunters would have found it by now';
+  $('#ofodds').textContent = fmt(n) + ' / ' + fmt(odds);
+  const more50 = Math.max(0, toReach(.5, odds) - n), more90 = Math.max(0, toReach(.9, odds) - n);
+  let txt = more90 === 0
+    ? 'You’re past 90% odds — this one is overdue. Keep going, it’s coming!'
+    : (more50 > 0 ? `${fmt(more50)} more to reach 50% odds, ` : 'Past 50% odds! ') + `${fmt(more90)} more to reach 90%.`;
+  const ms = elapsed(h);
+  if (ms >= 120000 && n > 0 && more90 > 0) {
+    const pace = n / (ms / 3600000);
+    txt += ` At your pace (${fmt(pace)} an hour) that’s about ${dur(more90 / pace * 3600000)} more` + (more50 > 0 ? `, or ${dur(more50 / pace * 3600000)} to 50%.` : '.');
+  }
+  $('#togo').textContent = txt;
+}
+
+// ---------- counting ----------
+function bump(delta, isUndo) {
+  const h = currentHunt(); if (!h) return;
+  const now = Date.now(), guard = S().guardMs;
+  if (!isUndo && delta > 0 && guard > 0 && now - lastPress < guard) return; // accidental double press
+  if (delta > 0) lastPress = now;
+  const prev = h.count || 0, next = Math.max(0, prev + delta);
+  if (next === prev) return;
+  if (!isUndo) { undoStack.push({id: h.id, prev}); if (undoStack.length > 200) undoStack.shift(); }
+  setCount(h, next, true);
+}
+function setCount(h, n, activity) {
+  const now = Date.now(), cur = docs.get(h.id);
+  const d = {...cur, count: n, updated: now};
+  if (activity) {
+    d.lastActivity = now;
+    if (!cur.runningSince && S().autoStart) { d.runningSince = now; d.lastIdle = null; setTimeout(renderHunt, 0); }
+  }
+  docs.set(h.id, d); saveSoon();
+  updateCounter({...d, id: h.id});
+  clearTimeout(countTimers.get(h.id));
+  countTimers.set(h.id, setTimeout(() => { countTimers.delete(h.id); queue(h.id, docs.get(h.id)); }, 450));
+}
+function undo() {
+  const h = currentHunt(); if (!h) return;
+  for (let i = undoStack.length - 1; i >= 0; i--) {
+    if (undoStack[i].id === h.id) { const u = undoStack.splice(i, 1)[0]; setCount(h, u.prev, true); return; }
+  }
+}
+function startEditCount() {
+  const h = currentHunt(); const el = $('#count'); if (!h || !el) return;
+  editingCount = true;
+  const inp = document.createElement('input');
+  inp.type = 'number'; inp.min = '0'; inp.inputMode = 'numeric'; inp.className = 'countin'; inp.value = h.count || 0;
+  inp.setAttribute('aria-label', 'New count');
+  el.replaceWith(inp); inp.focus(); inp.select();
+  let done = false;
+  const finish = save => {
+    if (done) return; done = true; editingCount = false;
+    const v = Math.max(0, Math.floor(Number(inp.value)));
+    if (save && Number.isFinite(v) && v !== (h.count || 0)) { undoStack.push({id: h.id, prev: h.count || 0}); setCount(h, v); }
+    renderHunt();
+  };
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter') finish(true); if (e.key === 'Escape') finish(false); });
+  inp.addEventListener('blur', () => finish(true));
+}
+
+// ---------- vault ----------
+function matches(s) {
+  const q = filt.q.trim().toLowerCase();
+  if (q && ![s.species, s.nickname, s.notes, s.location].some(v => String(v || '').toLowerCase().includes(q))) return false;
+  if (filt.game && s.game !== filt.game) return false;
+  if (filt.ball && s.ball !== filt.ball) return false;
+  if (filt.method && s.method !== filt.method) return false;
+  if (filt.gender && (s.gender || '') !== (filt.gender === 'u' ? '' : filt.gender)) return false;
+  return true;
+}
+const filtering = () => Object.values(filt).some(v => v);
+
+function renderVault() {
+  const all = shinies(), s = S();
+  const byPos = new Map(all.map(x => [x.pos, x]));
+  const maxPos = all.reduce((m, x) => Math.max(m, x.pos ?? -1), -1);
+  let boxes = Math.max(1, Math.ceil((maxPos + 1) / BOX));
+  if (all.length && byPos.size >= boxes * BOX) boxes++;
+  if (curBox >= boxes) curBox = boxes - 1;
+  const hitBoxes = new Set(), active = filtering();
+  let hits = 0;
+  if (active) for (const x of all) if (matches(x)) { hits++; hitBoxes.add(Math.floor(x.pos / BOX)); }
+  const name = s.boxNames[curBox] || `Box ${curBox + 1}`;
+  let slots = '';
+  for (let i = 0; i < BOX; i++) {
+    const x = byPos.get(curBox * BOX + i);
+    if (!x) { slots += `<button class="slot" disabled aria-label="Empty slot"></button>`; continue; }
+    const tint = s.colorByGame && GAME[x.game] ? `background:${GAME[x.game].color}55;` : '';
+    const dim = active && !matches(x) ? ' dim' : '';
+    slots += `<button class="slot${dim}" style="${tint}" data-act="view-shiny" data-id="${esc(x.id)}" aria-label="${esc(x.nickname || x.species)}">
+      ${x.gender && GSYM[x.gender] ? `<span class="g">${GSYM[x.gender]}</span>` : ''}
+      ${sprite(x.species, x.gender === 'f', x.game) || `<span class="orb" style="${orbStyle(x.species)}" aria-hidden="true">${initials(x.species)}</span>`}<span class="nm">${esc(x.nickname || x.species)}</span></button>`;
+  }
+  const inBox = all.filter(x => Math.floor(x.pos / BOX) === curBox).length;
+  const usedGames = [...new Set(all.map(x => x.game))];
+  const usedBalls = [...new Set(all.map(x => x.ball).filter(Boolean))].sort();
+  const usedMethods = [...new Set(all.map(x => x.method).filter(Boolean))].sort();
+  $('#view').innerHTML = `
+  <div class="layout">
+    <section class="card boxcard" aria-label="PC box">
+      <div class="boxhead">
+        <button class="ghost round" data-act="box-prev" aria-label="Previous box">‹</button>
+        <input class="boxname" id="boxname" value="${esc(name)}" aria-label="Box name" maxlength="24">
+        <button class="ghost round" data-act="box-next" aria-label="Next box">›</button>
+      </div>
+      <div class="slots">${slots}</div>
+      <div class="barlabels"><span>${inBox} / ${BOX} in this box</span><span>${all.length} shin${all.length === 1 ? 'y' : 'ies'} in total</span></div>
+      <div class="dots" aria-label="Jump to box">${Array.from({length: boxes}, (_, i) => `<button class="${i === curBox ? 'on' : ''}${hitBoxes.has(i) ? ' hit' : ''}" data-act="box-go" data-i="${i}" aria-label="Box ${i + 1}">${i + 1}</button>`).join('')}</div>
+      ${!all.length ? `<p class="meta" style="text-align:center;margin:18px 0 0">Your boxes are empty. Add shinies you caught before, or finish a hunt to fill them.</p>` : ''}
+    </section>
+    <aside class="side">
+      <button class="btn primary" data-act="add-shiny">+ Add a shiny I already caught</button>
+      <div class="card stack">
+        <label class="f">Search<input class="in" id="f-q" type="search" placeholder="Name, nickname, notes…" value="${esc(filt.q)}"></label>
+        <label class="f">Game<select class="in" id="f-game"><option value="">All games</option>${GAMES.filter(g => usedGames.includes(g.id)).map(g => `<option value="${g.id}"${filt.game === g.id ? ' selected' : ''}>${esc(g.name)}</option>`).join('')}</select></label>
+        <label class="f">Ball<select class="in" id="f-ball"><option value="">All balls</option>${opts(usedBalls, filt.ball)}</select></label>
+        <label class="f">Method<select class="in" id="f-method"><option value="">All methods</option>${opts(usedMethods, filt.method)}</select></label>
+        <label class="f">Gender<select class="in" id="f-gender"><option value="">Any</option>${opts([['m','Male ♂'],['f','Female ♀'],['n','Genderless'],['u','Unknown']], filt.gender)}</select></label>
+        ${active ? `<div class="hint">${hits} match${hits === 1 ? '' : 'es'}${hitBoxes.size ? ' · ringed boxes have them' : ''}</div><button class="btn" data-act="clear-filters">Clear filters</button>` : ''}
+      </div>
+      <label class="card check"><input type="checkbox" id="colorgame"${s.colorByGame ? ' checked' : ''}> Colour slots by game</label>
+    </aside>
+  </div>`;
+}
+
+// ---------- modals ----------
+function openModal(html, mount) {
+  closeModal();
+  const ov = document.createElement('div');
+  ov.className = 'overlay'; ov.id = 'overlay';
+  ov.innerHTML = `<div class="modal" role="dialog" aria-modal="true">${html}</div>`;
+  ov.addEventListener('mousedown', e => { if (e.target === ov) closeModal(); });
+  $('#app').appendChild(ov); modalOpen = true;
+  if (mount) mount(ov);
+  const f = ov.querySelector('input,select,textarea,button'); if (f) f.focus();
+}
+let staleView = false;
+function closeModal() { const o = $('#overlay'); if (o) o.remove(); modalOpen = false; if (staleView) { staleView = false; render(); } }
+
+function huntForm(h) {
+  const isNew = !h;
+  h = h || {target:'', game:'swsh', method:'Random encounters', charm:false, customOdds:0, count:0};
+  openModal(`<h2>${isNew ? 'New hunt' : 'Edit hunt'}</h2>
+  <form id="hf"><div class="fgrid">
+    <div class="full prevrow"><label class="f">Target Pokémon<input class="in" name="target" required maxlength="40" list="hlist" autocomplete="off" value="${esc(h.target)}" placeholder="e.g. Ralts"></label><div class="sprprev" id="hprev"></div></div>
+    <datalist id="hlist">${nameOptions()}</datalist>
+    <label class="f">Game<select class="in" name="game">${gameOpts(h.game)}</select></label>
+    <label class="f">Method<select class="in" name="method">${opts(METHODS.map(m => m.n), h.method)}</select></label>
+    <label class="check full"><input type="checkbox" name="charm"${h.charm ? ' checked' : ''}> I have the Shiny Charm</label>
+    <label class="f"><span id="oddslbl">Custom odds (optional)</span><input class="in" name="customOdds" type="number" min="1" step="1" placeholder="1 in …" value="${h.customOdds > 0 ? h.customOdds : ''}"></label>
+    ${isNew ? `<label class="f">Starting count<input class="in" name="count" type="number" min="0" value="0"></label>` : '<div></div>'}
+    <div class="f full"><span class="lbl" style="font-weight:600">Time spent so far</span><div class="two">
+      <label class="f"><input class="in" name="th" type="number" min="0" value="${Math.floor(elapsed(h) / 3600000)}" aria-label="Hours"><span>hours</span></label>
+      <label class="f"><input class="in" name="tm" type="number" min="0" max="59" value="${Math.floor(elapsed(h) % 3600000 / 60000)}" aria-label="Minutes"><span>minutes</span></label></div></div>
+    <div class="full"><div class="lbl">Your odds</div><div class="oddsprev" id="oddsprev"></div><div class="err" id="hferr"></div></div>
+  </div>
+  <div class="mfoot">
+    ${isNew ? '' : '<button type="button" class="btn danger" data-act="del-hunt">Delete hunt</button>'}
+    <button type="button" class="btn" data-act="close">Cancel</button>
+    <button class="btn primary">${isNew ? 'Start hunting' : 'Save'}</button>
+  </div></form>`, ov => {
+    const f = ov.querySelector('#hf');
+    const read = () => ({target: f.target.value.trim(), game: f.game.value, method: f.method.value, charm: f.charm.checked, customOdds: Math.floor(Number(f.customOdds.value)) || 0});
+    const upd = () => {
+      const v = read(), g = GAME[v.game], m = METHOD[v.method];
+      f.charm.disabled = !g.charm && g.id !== 'other';
+      if (f.charm.disabled) f.charm.checked = false;
+      const needs = !m.std || !g.base;
+      ov.querySelector('#oddslbl').textContent = needs ? 'Odds for this method (1 in …)' : 'Custom odds (optional)';
+      const o = oddsOf(read());
+      ov.querySelector('#oddsprev').textContent = o ? `1 / ${fmt(o)}` : 'Type the odds for this method';
+      ov.querySelector('#hferr').textContent = m.masuda && g.base && !g.masuda ? 'This game has no breeding bonus, so these are full odds.' : '';
+    };
+    f.addEventListener('input', upd); f.addEventListener('change', upd); upd();
+    const hp = livePreview(f.target, ov.querySelector('#hprev'), null, () => f.game.value);
+    f.game.addEventListener('change', hp);
+    f.addEventListener('submit', e => {
+      e.preventDefault();
+      const v = read(); if (!v.target) return;
+      const tms = ((Math.max(0, Math.floor(Number(f.th.value)) || 0) * 60) + Math.max(0, Math.floor(Number(f.tm.value)) || 0)) * 60000;
+      if (isNew) {
+        const id = newId('h_');
+        put(id, {...v, count: Math.max(0, Math.floor(Number(f.count.value)) || 0), status: 'active', created: Date.now(), timeMs: tms, runningSince: null, phases: []});
+        saveSettings({activeHunt: id});
+      } else {
+        const cur = docs.get(h.id), timeChanged = Math.floor(elapsed(cur) / 60000) !== Math.floor(tms / 60000);
+        put(h.id, {...cur, ...v, updated: Date.now(), ...(timeChanged ? {timeMs: tms, runningSince: cur.runningSince ? Date.now() : null} : {})});
+      }
+      closeModal(); render();
+    });
+  });
+}
+
+function shinyForm(x, ctx) {
+  const fromHunt = ctx && ctx.kind === 'found' ? ctx.hunt : null, phase = ctx && ctx.kind === 'phase' ? ctx : null;
+  const isNew = !x || !x.id;
+  x = Object.assign({species:'', nickname:'', game:'swsh', ball:'Poké Ball', method:'Random encounters', gender:'', encounters:'', date: today(), nature:'', level:'', location:'', notes:''}, x || {});
+  const species = [...new Set(shinies().map(s => s.species).concat(hunts().map(h => h.target)))].sort();
+  openModal(`<h2>${fromHunt ? '✦ You found it!' : phase ? '✦ Phase shiny' : isNew ? 'Add a shiny' : 'Edit shiny'}</h2>
+  ${fromHunt ? `<p class="meta" style="margin:0">Fill in the details and it’ll go straight into your boxes. The timer stops here.</p>` : ''}
+  ${phase ? `<p class="meta" style="margin:0">Logged as phase ${(phase.hunt.phases || []).length + 1} of your ${esc(phase.hunt.target)} hunt. Cancel to go back without logging it.</p>` : ''}
+  <form id="sf"><div class="fgrid">
+    <div class="full prevrow"><label class="f">Pokémon<input class="in" name="species" required maxlength="40" list="splist" autocomplete="off" value="${esc(x.species)}"></label><div class="sprprev" id="sprev"></div></div>
+    <label class="f">Nickname<input class="in" name="nickname" maxlength="24" value="${esc(x.nickname)}"></label>
+    <label class="f">Game caught in<select class="in" name="game">${gameOpts(x.game)}</select></label>
+    <label class="f">Ball<select class="in" name="ball">${opts(BALLS, x.ball)}</select></label>
+    <label class="f">Method<select class="in" name="method">${opts(METHODS.map(m => m.n), x.method)}</select></label>
+    <label class="f">Gender<select class="in" name="gender">${opts(GENDERS, x.gender)}</select></label>
+    <label class="f">Encounters<input class="in" name="encounters" type="number" min="0" value="${esc(x.encounters)}"></label>
+    <label class="f">Date caught<input class="in" name="date" type="date" value="${esc(x.date)}"></label>
+    <label class="f">Nature<select class="in" name="nature"><option value="">—</option>${opts(NATURES, x.nature)}</select></label>
+    <label class="f">Level<input class="in" name="level" type="number" min="1" max="100" value="${esc(x.level)}"></label>
+    <label class="f full">Met location<input class="in" name="location" maxlength="60" value="${esc(x.location)}"></label>
+    <label class="f full">Notes<textarea class="in" name="notes" maxlength="2000">${esc(x.notes)}</textarea></label>
+  </div><datalist id="splist">${nameOptions()}</datalist>
+  <div class="mfoot"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn primary">Save to my boxes</button></div></form>`, ov => {
+    const f = ov.querySelector('#sf');
+    const pv = livePreview(f.species, ov.querySelector('#sprev'), () => f.gender.value === 'f', () => f.game.value);
+    f.gender.addEventListener('change', pv); f.game.addEventListener('change', pv);
+    f.addEventListener('submit', e => {
+      e.preventDefault();
+      const v = {};
+      for (const k of ['species','nickname','game','ball','method','gender','date','nature','location','notes']) v[k] = f[k].value.trim();
+      v.encounters = f.encounters.value === '' ? '' : Math.max(0, Math.floor(Number(f.encounters.value)));
+      v.level = f.level.value === '' ? '' : Math.min(100, Math.max(1, Math.floor(Number(f.level.value))));
+      if (!v.species) return;
+      if (isNew) {
+        const used = new Set(shinies().map(s => s.pos)); let pos = 0; while (used.has(pos)) pos++;
+        const id = newId('s_');
+        const src = fromHunt || (phase && phase.hunt);
+        const hcur = src ? {...docs.get(src.id), id: src.id} : null;
+        put(id, {...v, pos, created: Date.now(), fromHunt: src ? src.id : '', timeMs: fromHunt ? elapsed(hcur) : phase ? phase.timeMs - (lastPhaseTime(hcur)) : '', phaseOf: phase ? src.id : ''});
+        if (fromHunt) {
+          const now = Date.now();
+          put(src.id, {...docs.get(src.id), status: 'done', foundAt: now, shinyId: id, timeMs: elapsed(hcur, now), runningSince: null, lastIdle: null});
+          toast(`${v.species} is in your boxes! Congratulations ✦`);
+        } else if (phase) {
+          patch(src.id, {phases: [...(hcur.phases || []), {species: v.species, count: phase.count, timeMs: phase.timeMs, at: Date.now(), shinyId: id}]});
+          toast(`Phase logged — ${v.species} is in your boxes ✦`);
+        } else toast(`${v.species} added to ${S().boxNames[Math.floor(pos / BOX)] || 'Box ' + (Math.floor(pos / BOX) + 1)}`);
+        curBox = Math.floor(pos / BOX);
+      } else put(x.id, {...docs.get(x.id), ...v, updated: Date.now()});
+      closeModal(); render();
+    });
+  });
+}
+
+function phaseForm(h) {
+  const species = [...new Set(shinies().map(s => s.species).concat(hunts().map(x => x.target)))].sort();
+  openModal(`<h2>Phase! A different shiny</h2>
+  <p class="meta" style="margin:0">Log a shiny you found while hunting ${esc(h.target)}. Your count and timer keep going.</p>
+  <form id="pf"><div class="fgrid">
+    <label class="f">Pokémon<input class="in" name="species" required maxlength="40" list="splist2" autocomplete="off"></label>
+    <label class="f">Found at encounter<input class="in" name="count" type="number" min="0" value="${h.count || 0}"></label>
+    <label class="check full"><input type="checkbox" name="caught" checked> I caught it — add it to my boxes</label>
+  </div><datalist id="splist2">${nameOptions()}</datalist>
+  <div class="err" id="pferr"></div>
+  <div class="mfoot"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn primary">Log phase</button></div></form>`, ov => {
+    const f = ov.querySelector('#pf');
+    f.addEventListener('submit', e => {
+      e.preventDefault();
+      const cur = {...docs.get(h.id), id: h.id};
+      const sp = f.species.value.trim(), count = Math.max(0, Math.floor(Number(f.count.value)) || 0);
+      if (!sp) return;
+      if (count < lastPhaseCount(cur)) { ov.querySelector('#pferr').textContent = `That’s before your last phase (at ${fmt(lastPhaseCount(cur))}).`; return; }
+      const timeMs = elapsed(cur);
+      if (f.caught.checked) {
+        shinyForm({species: sp, game: cur.game, method: cur.method, encounters: count - lastPhaseCount(cur)}, {kind: 'phase', hunt: cur, count, timeMs});
+      } else {
+        patch(h.id, {phases: [...(cur.phases || []), {species: sp, count, timeMs, at: Date.now(), shinyId: ''}]});
+        closeModal(); render(); toast(`Phase ${(cur.phases || []).length + 1} logged`);
+      }
+    });
+  });
+}
+
+function viewShiny(id) {
+  const x = {...docs.get(id), id}; if (!x.species) return;
+  const g = GAME[x.game] || GAME.other;
+  const row = (l, v) => `<div><span>${l}</span>${v === '' || v == null ? '—' : esc(v)}</div>`;
+  const gen = (GENDERS.find(z => z[0] === (x.gender || '')) || GENDERS[0])[1];
+  openModal(`<div class="detail"><button class="orbbtn" data-act="cry-shiny" data-id="${esc(id)}" aria-label="Play ${esc(x.species)}’s cry">${orb(x.species, x.gender === 'f', x.game)}</button>
+    <div><h2>${esc(x.nickname || x.species)} ✦</h2><div class="meta">${x.nickname ? esc(x.species) + ' · ' : ''}${esc(g.name)}</div></div></div>
+    <div class="dl">${row('Ball', x.ball)}${row('Method', x.method)}${row('Encounters', x.encounters === '' ? '' : fmt(x.encounters))}${row('Caught on', x.date ? new Date(x.date + 'T12:00').toLocaleDateString() : '')}${row('Gender', gen)}${row('Nature', x.nature)}${row('Level', x.level)}${row('Met location', x.location)}${x.timeMs > 0 ? row('Hunt time', dur(x.timeMs)) : ''}${x.phaseOf ? row('Found as', 'A phase while hunting ' + ((docs.get(x.phaseOf) || {}).target || 'another target')) : ''}</div>
+    ${x.notes ? `<div class="lbl">Notes</div><p style="white-space:pre-wrap;margin:4px 0 12px">${esc(x.notes)}</p>` : ''}
+    <div class="mfoot"><button class="btn danger" data-act="del-shiny" data-id="${esc(id)}">Release…</button><button class="btn" data-act="edit-shiny" data-id="${esc(id)}">Edit</button><button class="btn primary" data-act="close">Close</button></div>`);
+}
+
+function settingsModal() {
+  const s = S();
+  openModal(`<h2>Settings & backups</h2>
+  <p class="meta">Your hunts and shinies are saved on this ${/iPhone|iPad|Android/i.test(navigator.userAgent) ? 'phone' : 'device'}${DBX.connected ? ' and synced with Dropbox' : ''}.</p>
+  <div class="fgrid">
+    <label class="f full">Ignore a second +1 press within (ms) — stops accidental double counts<input class="in" id="guard" type="number" min="0" max="2000" step="50" value="${s.guardMs}"></label>
+    <label class="f full">Pause the timer after this many minutes with no encounters (0 = never)<input class="in" id="idlemin" type="number" min="0" max="240" value="${s.idleMin}"></label>
+    <label class="f full">Sprites<select class="in" id="sprstyle">${opts([['game', 'Match the game each Pokémon is from'], ['base', 'Same pixel style everywhere']], s.spriteStyle || 'game')}</select></label>
+    <label class="check full"><input type="checkbox" id="animated"${s.animated !== false ? ' checked' : ''}> Animated sprites (when the game has them)</label>
+    <label class="check full"><input type="checkbox" id="cries"${s.cries !== false ? ' checked' : ''}> Play a Pokémon’s cry when I tap it</label>
+    <label class="f full">Cry volume<input type="range" id="cryvol" min="0" max="100" value="${s.cryVolume ?? 60}"></label>
+    <label class="check full"><input type="checkbox" id="autostart"${s.autoStart ? ' checked' : ''}> Start the timer when I press +1</label>
+  </div>
+  <div class="lbl" style="margin-top:6px">Dropbox sync — shares everything with Starfall on your computers</div>
+  ${DBX.connected ? `<p class="hint" style="margin:4px 0">Connected${DBX.last ? ' · last synced ' + esc(new Date(DBX.last).toLocaleTimeString()) : ''}${DBX.error ? ' · ' + esc(DBX.error) : ''}</p>
+  <div class="btnrow" style="justify-content:flex-start"><button class="btn" data-act="dbx-sync">Sync now</button><button class="btn danger" data-act="dbx-off">Disconnect</button></div>`
+  : `<p class="hint" style="margin:4px 0">Paste the App key of your Dropbox app (see the README for the 2-minute setup), then connect.</p>
+  <div class="btnrow" style="justify-content:flex-start"><input class="in" id="dbxkey" placeholder="Dropbox App key" value="${esc(DBX.key)}" style="flex:1" autocapitalize="off" autocomplete="off"><button class="btn primary" data-act="dbx-on">Connect</button></div>
+  <p class="hint" style="margin:4px 0">Redirect URI to add in your Dropbox app: <b>${esc(DBX.redirectUri())}</b></p>`}
+  <div class="lbl" style="margin-top:10px">Backups</div>
+  <div class="btnrow" style="justify-content:flex-start;margin:8px 0 4px">
+    <button class="btn" data-act="export">Save a backup file (.json)</button>
+    <label class="btn" style="display:inline-flex;align-items:center">Restore from a .json backup<input type="file" id="importfile" accept="application/json,.json" hidden></label>
+  </div>
+  <p class="hint" style="margin:2px 0 6px">${matchMedia('(display-mode: standalone)').matches ? '' : 'Tip: add Starfall to your home screen (Share → Add to Home Screen on iPhone, ⋮ → Install app on Android) so it opens like an app and works offline.'}</p>
+  <div id="bkout"></div>
+
+  <div class="mfoot">${INFO.local ? '<button class="btn danger" data-act="quit">Quit Starfall</button>' : ''}<button class="btn primary" data-act="close">Done</button></div>`, ov => {
+    const ap = ov.querySelector('#allowphone'); if (ap) ap.addEventListener('change', e => api('POST', 'config', {allowPhone: e.target.checked}).then(() => toast('Saved — restart Starfall to apply')));
+    ov.querySelector('#guard').addEventListener('change', e => saveSettings({guardMs: Math.max(0, Math.min(2000, Math.floor(Number(e.target.value)) || 0))}));
+    ov.querySelector('#idlemin').addEventListener('change', e => saveSettings({idleMin: Math.max(0, Math.min(240, Math.floor(Number(e.target.value)) || 0))}));
+    ov.querySelector('#sprstyle').addEventListener('change', e => { saveSettings({spriteStyle: e.target.value}); render(); });
+    ov.querySelector('#animated').addEventListener('change', e => { saveSettings({animated: e.target.checked}); render(); });
+    ov.querySelector('#cries').addEventListener('change', e => saveSettings({cries: e.target.checked}));
+    ov.querySelector('#cryvol').addEventListener('change', e => saveSettings({cryVolume: Number(e.target.value)}));
+    ov.querySelector('#autostart').addEventListener('change', e => saveSettings({autoStart: e.target.checked}));
+    ov.querySelector('#importfile').addEventListener('change', e => importBackup(e.target.files[0]));
+  });
+}
+function backupJson() {
+  return JSON.stringify({app: 'starfall', version: 1, saved: new Date().toISOString(), docs: Object.fromEntries(docs)}, null, 1);
+}
+async function exportBackup() {
+  const data = backupJson(), filename = `starfall-backup-${today()}.json`;
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([data], {type: 'application/json'})); a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove(); toast('Backup saved to your downloads');
+}
+async function loadSnapshots() {
+  const box = $('#snaps'); if (!box) return;
+  try {
+    const list = await api('GET', 'snapshots');
+    box.innerHTML = list.length ? `<details><summary class="hint" style="cursor:pointer">Snapshots (${list.length})</summary><div class="rows" style="margin-top:6px">${list.slice(0, 40).map(x => `<div><span>${esc(new Date(x.time * 1000).toLocaleString())} · ${esc(x.name.replace(/^.*-(auto|manual|before-restore)\.zip$/, '$1'))}</span><span>${INFO.local ? `<button class="btn" style="min-height:34px;padding:4px 12px" data-act="restore-snap" data-id="${esc(x.name)}">Restore</button>` : ''}</span></div>`).join('')}</div></details>` : '';
+  } catch (e) {}
+}
+async function importBackup(file) {
+  if (!file) return;
+  const out = $('#bkout');
+  try {
+    const o = JSON.parse(await file.text());
+    if (!['starfall', 'shiny-journal'].includes(o.app) || !o.docs) throw 0;
+    const ids = Object.keys(o.docs).filter(k => /^(h_|s_|settings$)/.test(k));
+    const nh = ids.filter(k => k.startsWith('h_')).length, ns = ids.filter(k => k.startsWith('s_')).length;
+    out.innerHTML = `<p>This backup has <b>${nh}</b> hunt${nh === 1 ? '' : 's'} and <b>${ns}</b> shin${ns === 1 ? 'y' : 'ies'}. Restoring adds them to Starfall; anything with the same entry is replaced by the backup’s copy.</p><button class="btn primary" id="doimport">Restore ${ids.length} entries</button>`;
+    $('#doimport').onclick = async () => {
+      $('#doimport').disabled = true;
+      for (const k of ids) { put(k, o.docs[k]); await new Promise(r => setTimeout(r, 40)); }
+      toast('Backup restored'); closeModal(); render();
+    };
+  } catch (e) { out.innerHTML = `<p class="err">That file isn’t a Starfall backup.</p>`; }
+}
+function saveSettings(patch) { put('settings', {...S(), ...patch}); }
+
+// ---------- events ----------
+let armed = null;
+document.addEventListener('click', e => {
+  const sk = e.target.closest('[data-sky-pick]');
+  if (sk) { saveSettings({sky: sk.dataset.skyPick}); applySky(); return; }
+  const b = e.target.closest('[data-act]'); if (!b) return;
+  const act = b.dataset.act, id = b.dataset.id;
+  const h = currentHunt();
+  const confirmTwice = label => { if (armed === b) return true; armed = b; b.textContent = label; setTimeout(() => { if (armed === b) armed = null; }, 4000); return false; };
+  switch (act) {
+    case 'inc': bump(1); break;
+    case 'dec': bump(-1); break;
+    case 'undo': undo(); break;
+    case 'pick-hunt': saveSettings({activeHunt: id}); render(); break;
+    case 'new-hunt': huntForm(null); break;
+    case 'edit-hunt': if (h) huntForm(h); break;
+    case 'set-count': startEditCount(); break;
+    case 'del-hunt': if (h && confirmTwice('Tap again to delete')) { del(h.id); closeModal(); render(); } break;
+    case 'found': if (h) shinyForm({species: h.target, game: h.game, method: h.method, encounters: h.count || 0}, {kind: 'found', hunt: h}); break;
+    case 'timer': if (h) { h.runningSince ? pauseTimer(h) : startTimer(h); renderHunt(); } break;
+    case 'take-back': if (h && h.lastIdle) { patch(h.id, {timeMs: Math.max(0, (h.timeMs || 0) - h.lastIdle.ms), lastIdle: null}); renderHunt(); toast(`Took back ${dur(h.lastIdle.ms)}`); } break;
+    case 'keep-idle': if (h) { patch(h.id, {lastIdle: null}); renderHunt(); } break;
+    case 'phase': if (h) phaseForm(h); break;
+    case 'sprite-gender': if (h) { patch(h.id, {spriteF: !h.spriteF}); renderHunt(); } break;
+    case 'del-phase': if (h && confirmTwice('Sure?')) { const ph = [...(h.phases || [])]; ph.splice(Number(b.dataset.i), 1); patch(h.id, {phases: ph}); renderHunt(); toast('Phase removed — any shiny from it stays in your boxes'); } break;
+    case 'add-shiny': shinyForm(null); break;
+    case 'view-shiny': { const x = docs.get(id); if (x) playCry(x.species, x.game); viewShiny(id); break; }
+    case 'cry': if (h) playCry(h.target, h.game); break;
+    case 'cry-shiny': { const x = docs.get(id); if (x) playCry(x.species, x.game); break; }
+    case 'edit-shiny': shinyForm({...docs.get(id), id}); break;
+    case 'del-shiny': if (confirmTwice('Tap again to release')) { del(id); closeModal(); render(); toast('Released from your boxes'); } break;
+    case 'box-prev': case 'box-next': {
+      const n = $('.dots').children.length; curBox = (curBox + (act === 'box-next' ? 1 : -1) + n) % n; render(); break; }
+    case 'box-go': curBox = Number(b.dataset.i); render(); break;
+    case 'clear-filters': Object.keys(filt).forEach(k => filt[k] = ''); render(); break;
+    case 'settings': settingsModal(); break;
+    case 'export': exportBackup(); break;
+    case 'dbx-on': { const k = ($('#dbxkey').value || '').trim(); if (!k) { toast('Paste your Dropbox App key first'); break; } DBX.connect(k); break; }
+    case 'dbx-off': if (confirmTwice('Tap again to disconnect')) { DBX.disconnect(); toast('Disconnected — everything stays on this device'); closeModal(); } break;
+    case 'dbx-sync': DBX.sync().then(() => { toast(DBX.error ? 'Sync problem: ' + DBX.error : 'Synced ✦'); closeModal(); }); break;
+    case 'copy-phone': navigator.clipboard.writeText(INFO.phoneUrl || '').then(() => toast('Copied'), () => toast('Select the link and copy it')); break;
+    case 'snapshot': api('POST', 'snapshots').then(() => { toast('Snapshot taken'); loadSnapshots(); }, () => toast('Couldn’t take a snapshot')); break;
+    case 'restore-snap': if (confirmTwice('Tap again to restore')) api('POST', 'snapshots/' + encodeURIComponent(id) + '/restore').then(r => { toast(`Restored ${r.restored} entries (your current data was snapshotted first)`); closeModal(); }, () => toast('Couldn’t restore that snapshot')); break;
+    case 'move-data': { const dir = $('#datadir').value.trim(); if (dir && confirmTwice('Tap again to switch')) api('POST', 'config', {dataDir: dir}).then(r => { INFO.dataDir = r.dataDir; toast(`Now saving in ${r.dataDir}` + (r.copied ? ` — copied ${r.copied} entries there` : '')); closeModal(); }, e => toast('Couldn’t use that folder: ' + e.message)); break; }
+    case 'quit': if (confirmTwice('Tap again to quit')) api('POST', 'quit').finally(() => { document.body.innerHTML = '<p style="font:18px Nunito,sans-serif;padding:40px;color:#fff;background:#151A36;min-height:100vh;margin:0">Starfall has stopped. Open it again from your applications menu.</p>'; }); break;
+    case 'copy-backup': navigator.clipboard.writeText(backupJson()).then(() => toast('Copied'), () => toast('Couldn’t copy — select the text and copy it')); break;
+    case 'close': closeModal(); break;
+  }
+});
+document.addEventListener('mouseover', e => {
+  const sl = e.target.closest && e.target.closest('.slot[data-id]');
+  if (!sl || sl.dataset.anim || S().animated === false) return;
+  const x = docs.get(sl.dataset.id), img = sl.querySelector('img.spr'); if (!x || !img || !ANIMATED.has(x.game)) return;
+  sl.dataset.anim = '1'; img.src = spriteUrl(x.species, x.gender === 'f', x.game, false);
+});
+document.addEventListener('dblclick', e => { if (e.target.closest('#count')) startEditCount(); });
+document.addEventListener('input', e => {
+  const t = e.target;
+  if (t.id === 'f-q') { filt.q = t.value; renderVault(); const q = $('#f-q'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
+});
+document.addEventListener('change', e => {
+  const t = e.target;
+  const map = {'f-game': 'game', 'f-ball': 'ball', 'f-method': 'method', 'f-gender': 'gender'};
+  if (map[t.id]) { filt[map[t.id]] = t.value; renderVault(); }
+  if (t.id === 'colorgame') saveSettings({colorByGame: t.checked}), renderVault();
+  if (t.id === 'boxname') { const names = [...(S().boxNames || [])]; names[curBox] = t.value.trim(); saveSettings({boxNames: names}); }
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && modalOpen) { closeModal(); return; }
+  if (modalOpen || location.hash === '#vault') return;
+  const tag = (e.target.tagName || '').toLowerCase();
+  if (['input', 'textarea', 'select'].includes(tag)) return;
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); return; }
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === ' ' || e.key === '+' || e.key === '=') { e.preventDefault(); if (!e.repeat) bump(1); }
+  else if (e.key === '-' || e.key === '_') { e.preventDefault(); bump(-1); }
+});
+window.addEventListener('hashchange', () => { closeModal(); render(); });
+let tick = 0;
+setInterval(() => {
+  const h = ready && location.hash !== '#vault' ? currentHunt() : null;
+  if (h && $('#timer')) $('#timer').textContent = clock(elapsed(h));
+  if (++tick % 5 === 0 && checkIdle() && !modalOpen && !editingCount) render();
+  if (tick % 30 === 0 && h && !editingCount && $('#togo')) updateCounter(h);
+}, 1000);
+
+render();
+start();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+</script>
+</body>
+</html>

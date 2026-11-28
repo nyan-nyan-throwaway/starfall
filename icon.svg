@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1F1D48"/><stop offset="1" stop-color="#6A4F9E"/></linearGradient>
+    <linearGradient id="star" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#9FF2D8"/><stop offset=".55" stop-color="#C9B8FF"/><stop offset="1" stop-color="#FFB8C6"/></linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="30" fill="url(#sky)"/>
+  <circle cx="30" cy="30" r="2" fill="#fff" opacity=".7"/><circle cx="100" cy="24" r="1.6" fill="#fff" opacity=".6"/><circle cx="104" cy="98" r="2" fill="#fff" opacity=".5"/>
+  <path d="M64 18l9.6 28.8L102 56l-28.4 9.2L64 110l-9.6-44.8L26 56l28.4-9.2z" fill="url(#star)"/>
+</svg>
