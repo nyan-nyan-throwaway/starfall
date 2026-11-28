@@ -204,6 +204,17 @@ textarea.in{min-height:84px;resize:vertical}
 @media(hover:none) and (pointer:coarse){.kbd{display:none}}
 @media(prefers-reduced-motion:reduce){.sky.stars .tw{opacity:.7}.app,.app *,.sky{transition:none!important}}
 [hidden]{display:none!important}
+.stiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:14px}
+.stile{padding:16px 18px}.stile .big{font:500 30px Fredoka,sans-serif}.stile .lbl{margin-top:2px}
+.pad{padding:18px 20px}.sh{font:500 19px Fredoka,sans-serif;margin:0 0 10px}
+.sbar{display:grid;grid-template-columns:minmax(0,9em) 1fr auto;gap:10px;align-items:center;font-size:13px;margin:7px 0}
+.sbar .sl{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted)}.sbar .st{height:10px;border-radius:99px;background:var(--track);overflow:hidden}
+.sbar .st i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--ringA),var(--ringB))}
+.lrow{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:0;background:var(--ghost);color:inherit;border-radius:16px;padding:8px 12px;margin:6px 0;cursor:pointer}
+.lrow img{width:44px;height:44px;object-fit:contain}.lrow span{flex:1;min-width:0}.lrow small{display:block;color:var(--muted);font-size:12px}.lrow em{font-style:normal;font-weight:700;font-size:13px;white-space:nowrap}
+.layout.stats{align-items:start}
+.failed .fh{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:8px 0;border-top:1px solid var(--cardB);font-size:14px}.failed .fh:first-of-type{border-top:0}
+.failed .fh small{display:block;color:var(--muted);font-size:12px}.failed .fh .btn{min-height:34px;padding:4px 12px;font-size:13px}
 </style>
 </head>
 <body>
@@ -248,6 +259,7 @@ textarea.in{min-height:84px;resize:vertical}
       <nav class="glassbar" aria-label="Sections">
         <a href="#hunt" id="nav-hunt">Hunts</a>
         <a href="#vault" id="nav-vault">My Shinies</a>
+        <a href="#stats" id="nav-stats">Stats</a>
       </nav>
       <div class="glassbar" role="group" aria-label="Sky">
         <button data-sky-pick="auto">Auto</button><button data-sky-pick="day">Day</button><button data-sky-pick="dusk">Dusk</button><button data-sky-pick="night">Night</button>
@@ -820,11 +832,12 @@ const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(
 // ---------- render ----------
 function render() {
   applySky();
-  const view = location.hash === '#vault' ? 'vault' : 'hunt';
+  const view = location.hash === '#vault' ? 'vault' : location.hash === '#stats' ? 'stats' : 'hunt';
   $('#nav-hunt').classList.toggle('on', view === 'hunt');
   $('#nav-vault').classList.toggle('on', view === 'vault');
+  $('#nav-stats').classList.toggle('on', view === 'stats');
   if (!ready) { $('#view').innerHTML = ''; return; }
-  if (view === 'hunt') { if (!editingCount) renderHunt(); } else renderVault();
+  if (view === 'hunt') { if (!editingCount) renderHunt(); } else if (view === 'stats') renderStats(); else renderVault();
 }
 
 function currentHunt() {
@@ -911,6 +924,7 @@ function renderHunt() {
         <button class="btn" data-act="set-count">Set count</button>
       </div>
       <button class="btn dashed" data-act="add-shiny">+ Add a shiny I already caught</button>
+      <button class="btn" data-act="give-up" style="opacity:.8">Give up on this hunt</button>
     </aside>
   </div>`;
   updateCounter(h);
@@ -1060,6 +1074,9 @@ function renderVault() {
         ${active ? `<div class="hint">${hits} match${hits === 1 ? '' : 'es'}${hitBoxes.size ? ' · ringed boxes have them' : ''}</div><button class="btn" data-act="clear-filters">Clear filters</button>` : ''}
       </div>
       <label class="card check"><input type="checkbox" id="colorgame"${s.colorByGame ? ' checked' : ''}> Colour slots by game</label>
+      ${(() => { const fl = hunts().filter(h => h.status === 'failed').sort((a, b) => (b.endedAt || 0) - (a.endedAt || 0));
+        return fl.length ? `<div class="card pad failed"><h2 class="sh">Failed hunts · ${fl.length}</h2>${fl.map(h => `<div class="fh">${sprite(h.target, h.spriteF, h.game) ? `<span style="width:40px;height:40px;flex:none">${sprite(h.target, h.spriteF, h.game)}</span>` : ''}<span style="flex:1;min-width:0"><b>${esc(h.target)}</b><small>${esc((GAME[h.game] || GAME.other).name)} · ${esc(h.method)} · ${fmt(h.count || 0)} encounters${elapsed(h) ? ' · ' + dur(elapsed(h)) : ''}${h.endedAt ? ' · ' + esc(new Date(h.endedAt).toLocaleDateString()) : ''}</small></span>
+          <button class="btn" data-act="resume-hunt" data-id="${esc(h.id)}">Resume</button><button class="x" data-act="del-failed" data-id="${esc(h.id)}" aria-label="Delete the ${esc(h.target)} hunt">×</button></div>`).join('')}</div>` : ''; })()}
     </aside>
   </div>`;
 }
@@ -1492,6 +1509,43 @@ async function loadSnapshots() {
     box.innerHTML = list.length ? `<details><summary class="hint" style="cursor:pointer">Snapshots (${list.length})</summary><div class="rows" style="margin-top:6px">${list.slice(0, 40).map(x => `<div><span>${esc(new Date(x.time * 1000).toLocaleString())} · ${esc(x.name.replace(/^.*-(auto|manual|before-restore)\.zip$/, '$1'))}</span><span>${INFO.local ? `<button class="btn" style="min-height:34px;padding:4px 12px" data-act="restore-snap" data-id="${esc(x.name)}">Restore</button>` : ''}</span></div>`).join('')}</div></details>` : '';
   } catch (e) {}
 }
+// ---------- trainer stats ----------
+function shinyOdds(x) {
+  const hunt = x.fromHunt ? docs.get(x.fromHunt) : x.phaseOf ? docs.get(x.phaseOf) : null;
+  return bestOdds({game: x.game, method: x.method, charm: !!(hunt && hunt.charm), sparkle: hunt && hunt.sparkle, research: hunt && hunt.research, lure: hunt && hunt.lure});
+}
+function renderStats() {
+  const sh = shinies(), hs = hunts();
+  const enc = sh.reduce((a, x) => a + (Number(x.encounters) || 0), 0) + hs.filter(h => h.status !== 'done').reduce((a, h) => a + (h.count || 0), 0);
+  const ms = sh.reduce((a, x) => a + (Number(x.timeMs) || 0), 0) + hs.filter(h => h.status !== 'done').reduce((a, h) => a + elapsed(h), 0);
+  const failed = hs.filter(h => h.status === 'failed'), active = activeHunts();
+  const rated = sh.map(x => ({x, o: shinyOdds(x), n: Number(x.encounters)})).filter(r => r.o && r.n > 0).map(r => ({...r, r: r.n / r.o})).sort((a, b) => a.r - b.r);
+  const lucky = rated.slice(0, 5), unlucky = rated.length > 5 ? rated.slice(-Math.min(5, rated.length - 5)).reverse() : [];
+  const count = key => { const m = new Map(); for (const x of sh) { const k = key(x); if (k) m.set(k, (m.get(k) || 0) + 1); } return [...m].sort((a, b) => b[1] - a[1]); };
+  const byGame = count(x => x.game), byMethod = count(x => x.method), byBall = count(x => x.ball);
+  const longest = [...sh].filter(x => Number(x.encounters) > 0).sort((a, b) => b.encounters - a.encounters)[0];
+  const bars = (list, label, color) => { const max = list.length ? list[0][1] : 1;
+    return list.length ? list.map(([k, n]) => `<div class="sbar"><span class="sl">${esc(label(k))}</span><span class="st"><i style="width:${(n / max * 100).toFixed(1)}%;${color ? `background:${color(k)}` : ''}"></i></span><b>${n}</b></div>`).join('') : '<p class="hint">Nothing yet.</p>'; };
+  const luckRow = r => `<button class="lrow" data-act="view-shiny" data-id="${esc(r.x.id)}">${sprite(r.x.species, r.x.gender === 'f', r.x.game) || ''}<span><b>${esc(r.x.nickname || r.x.species)}</b><small>${fmt(r.n)} encounters at 1 / ${fmt(r.o)} · ${esc((GAME[r.x.game] || GAME.other).name)}</small></span><em>${r.r < 1 ? Math.round(r.r * 100) + '% of odds' : r.r.toFixed(1) + '× odds'}</em></button>`;
+  const tile = (n, l) => `<div class="card stile"><div class="big">${n}</div><div class="lbl">${l}</div></div>`;
+  $('#view').innerHTML = `
+  <div class="stiles">
+    ${tile(fmt(sh.length), sh.length === 1 ? 'shiny' : 'shinies')}${tile(fmt(enc), 'encounters')}${tile(ms ? dur(ms) : '—', 'hunting')}
+    ${tile(fmt(active.length), active.length === 1 ? 'hunt going' : 'hunts going')}${tile(fmt(failed.length), 'failed hunts')}
+    ${tile(rated.length ? Math.round(rated.reduce((a, r) => a + r.r, 0) / rated.length * 100) + '%' : '—', 'of the odds, on average')}
+  </div>
+  <div class="layout stats">
+    <section class="card pad"><h2 class="sh">Luckiest finds</h2>${lucky.length ? lucky.map(luckRow).join('') : '<p class="hint">Shinies with an encounter count show up here.</p>'}
+      <h2 class="sh" style="margin-top:18px">Hardest-won</h2>${unlucky.length ? unlucky.map(luckRow).join('') : '<p class="hint">—</p>'}
+      ${longest ? `<p class="hint" style="margin-top:12px">Longest hunt: <b>${esc(longest.nickname || longest.species)}</b> after ${fmt(longest.encounters)} encounters.</p>` : ''}</section>
+    <aside class="side">
+      <div class="card pad"><h2 class="sh">By game</h2>${bars(byGame, k => (GAME[k] || GAME.other).name, k => (GAME[k] || GAME.other).color)}</div>
+      <div class="card pad"><h2 class="sh">By method</h2>${bars(byMethod, k => k)}</div>
+      <div class="card pad"><h2 class="sh">By ball</h2>${bars(byBall, k => k)}</div>
+    </aside>
+  </div>`;
+}
+
 // ---------- import from another tracker (.csv) ----------
 function parseCSV(text) {
   text = text.replace(/^﻿/, '');
@@ -1688,6 +1742,9 @@ document.addEventListener('click', e => {
     case 'new-hunt': huntForm(null); break;
     case 'edit-hunt': if (h) huntForm(h); break;
     case 'set-count': startEditCount(); break;
+    case 'give-up': if (h && confirmTwice('Tap again to give up')) { const now = Date.now(); put(h.id, {...docs.get(h.id), status: 'failed', endedAt: now, timeMs: elapsed(h, now), runningSince: null, lastIdle: null}); toast(`${h.target} moved to Failed hunts in My Shinies`); render(); } break;
+    case 'resume-hunt': { const x = docs.get(id); if (x) { put(id, {...x, status: 'active', endedAt: null}); saveSettings({activeHunt: id}); location.hash = '#hunt'; render(); toast(`Back on the ${x.target} hunt ✦`); } break; }
+    case 'del-failed': if (confirmTwice('Delete?')) { del(id); render(); } break;
     case 'del-hunt': if (h && confirmTwice('Tap again to delete')) { del(h.id); closeModal(); render(); } break;
     case 'found': if (h) shinyForm({species: h.target, game: h.game, method: h.method, encounters: h.count || 0}, {kind: 'found', hunt: h}); break;
     case 'timer': if (h) { h.runningSince ? pauseTimer(h) : startTimer(h); renderHunt(); } break;
@@ -1745,7 +1802,7 @@ document.addEventListener('change', e => {
 });
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && modalOpen) { closeModal(); return; }
-  if (modalOpen || location.hash === '#vault') return;
+  if (modalOpen || location.hash === '#vault' || location.hash === '#stats') return;
   const tag = (e.target.tagName || '').toLowerCase();
   if (['input', 'textarea', 'select'].includes(tag)) return;
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); return; }
@@ -1756,7 +1813,7 @@ document.addEventListener('keydown', e => {
 window.addEventListener('hashchange', () => { closeModal(); render(); });
 let tick = 0;
 setInterval(() => {
-  const h = ready && location.hash !== '#vault' ? currentHunt() : null;
+  const h = ready && location.hash !== '#vault' && location.hash !== '#stats' ? currentHunt() : null;
   if (h && $('#timer')) $('#timer').textContent = clock(elapsed(h));
   if (++tick % 5 === 0 && checkIdle() && !modalOpen && !editingCount) render();
   if (tick % 30 === 0 && h && !editingCount && $('#togo')) updateCounter(h);
