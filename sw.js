@@ -1,6 +1,6 @@
 // Starfall offline support: the app itself updates whenever you're online;
 // sprites and cries are kept once seen, so they work without signal next time.
-const APP = 'starfall-app-v11', MEDIA = 'starfall-media-v1';
+const APP = 'starfall-app-v12', MEDIA = 'starfall-media-v1';
 const SHELL = ['./', 'index.html', 'dex.json', 'sprite-index.json', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'apple-touch-icon.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(APP).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => {

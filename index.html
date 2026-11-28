@@ -210,6 +210,7 @@ textarea.in{min-height:84px;resize:vertical}
 .sbar{display:grid;grid-template-columns:minmax(0,9em) 1fr auto;gap:10px;align-items:center;font-size:13px;margin:7px 0}
 .sbar .sl{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted)}.sbar .st{height:10px;border-radius:99px;background:var(--track);overflow:hidden}
 .sbar .st i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--ringA),var(--ringB))}
+.vtabs{display:flex;gap:8px;margin:0 0 12px}.vtabs .pill{cursor:pointer}.vtabs .pill.on{background:rgba(255,255,255,.92);color:#3a2d5c;font-weight:700}
 .lrow{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:0;background:var(--ghost);color:inherit;border-radius:16px;padding:8px 12px;margin:6px 0;cursor:pointer}
 .lrow img{width:44px;height:44px;object-fit:contain}.lrow span{flex:1;min-width:0}.lrow small{display:block;color:var(--muted);font-size:12px}.lrow em{font-style:normal;font-weight:700;font-size:13px;white-space:nowrap}
 .layout.stats{align-items:start}
@@ -352,9 +353,12 @@ const undoStack = [];
 let lastPress = 0, editingCount = false, curBox = 0, modalOpen = false;
 const filt = {q:'', game:'', ball:'', method:'', gender:''};
 
-const S = () => Object.assign({sky:'auto', colorByGame:true, guardMs:200, activeHunt:null, boxNames:[], idleMin:5, autoStart:true, spriteStyle:'game', animated:true, cries:true, cryVolume:60}, docs.get('settings') || {});
+const S = () => Object.assign({sky:'auto', colorByGame:true, guardMs:200, activeHunt:null, boxNames:[], idleMin:5, autoStart:true, spriteStyle:'game', animated:true, cries:true, cryVolume:60, sfx:true, sfxVolume:45, faintBoxNames:[]}, docs.get('settings') || {});
 const hunts = () => [...docs.entries()].filter(([id]) => id.startsWith('h_')).map(([id, d]) => ({...d, id}));
-const shinies = () => [...docs.entries()].filter(([id]) => id.startsWith('s_')).map(([id, d]) => ({...d, id}));
+const shinies = () => [...docs.entries()].filter(([id, d]) => id.startsWith('s_') && !d.fainted).map(([id, d]) => ({...d, id}));
+const faintedList = () => [...docs.entries()].filter(([id, d]) => id.startsWith('s_') && d.fainted).map(([id, d]) => ({...d, id}));
+const boxSet = fainted => fainted ? faintedList() : shinies();
+let vaultKind = 'caught';
 const activeHunts = () => hunts().filter(h => h.status !== 'done' && h.status !== 'failed').sort((a, b) => (a.created || 0) - (b.created || 0));
 const newId = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
@@ -832,6 +836,7 @@ const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(
 // ---------- render ----------
 function render() {
   applySky();
+  if (ready) migrateFailed();
   const view = location.hash === '#vault' ? 'vault' : location.hash === '#stats' ? 'stats' : 'hunt';
   $('#nav-hunt').classList.toggle('on', view === 'hunt');
   $('#nav-vault').classList.toggle('on', view === 'vault');
@@ -840,6 +845,19 @@ function render() {
   if (view === 'hunt') { if (!editingCount) renderHunt(); } else if (view === 'stats') renderStats(); else renderVault();
 }
 
+// earlier versions kept "failed" entries as hunts; they're fainted shinies, so they move to the Fainted boxes
+function migrateFailed() {
+  const old = hunts().filter(h => h.status === 'failed'); if (!old.length) return;
+  const used = new Set(faintedList().map(x => x.pos)); let pos = 0;
+  for (const h of old) {
+    while (used.has(pos)) pos++; used.add(pos);
+    const d = h.endedAt ? new Date(h.endedAt) : new Date();
+    put('s_' + h.id.slice(2), {species: h.target, nickname: '', game: h.game, ball: '', method: h.method, gender: h.spriteF ? 'f' : '', encounters: h.count || '',
+      date: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`, notes: h.notes || '', timeMs: h.timeMs || '',
+      ribbons: [], journal: [], vods: [], proof: [], fromHunt: '', phaseOf: '', fainted: true, pos, created: h.created || Date.now(), ...(h.imported ? {imported: h.imported} : {})});
+    del(h.id);
+  }
+}
 function currentHunt() {
   const list = activeHunts();
   const s = S();
@@ -919,12 +937,12 @@ function renderHunt() {
         <div><span>Started</span><span>${esc(started)}</span></div>
       </div>
       <button class="btn primary" data-act="found">✦ Found it!</button>
+      <button class="btn" data-act="fainted">💔 It fainted / fled</button>
       <div class="two">
         <button class="btn" data-act="edit-hunt">Edit hunt</button>
         <button class="btn" data-act="set-count">Set count</button>
       </div>
       <button class="btn dashed" data-act="add-shiny">+ Add a shiny I already caught</button>
-      <button class="btn" data-act="give-up" style="opacity:.8">Give up on this hunt</button>
     </aside>
   </div>`;
   updateCounter(h);
@@ -976,6 +994,8 @@ function bump(delta, isUndo) {
   if (next === prev) return;
   if (!isUndo) { undoStack.push({id: h.id, prev}); if (undoStack.length > 200) undoStack.shift(); }
   setCount(h, next, true);
+  SFX.play(delta > 0 ? 'up' : 'down');
+  const o = delta > 0 && oddsOf({...docs.get(h.id), id: h.id}); if (o && Math.floor(prev / o) < Math.floor(next / o)) SFX.play('milestone');
 }
 function setCount(h, n, activity) {
   const now = Date.now(), cur = docs.get(h.id);
@@ -992,7 +1012,7 @@ function setCount(h, n, activity) {
 function undo() {
   const h = currentHunt(); if (!h) return;
   for (let i = undoStack.length - 1; i >= 0; i--) {
-    if (undoStack[i].id === h.id) { const u = undoStack.splice(i, 1)[0]; setCount(h, u.prev, true); return; }
+    if (undoStack[i].id === h.id) { const u = undoStack.splice(i, 1)[0]; setCount(h, u.prev, true); SFX.play('down'); return; }
   }
 }
 function startEditCount() {
@@ -1026,7 +1046,7 @@ function matches(s) {
 const filtering = () => Object.values(filt).some(v => v);
 
 function renderVault() {
-  const all = shinies(), s = S();
+  const fz = vaultKind === 'fainted', all = boxSet(fz), s = S(), names = (fz ? s.faintBoxNames : s.boxNames) || [];
   const byPos = new Map(all.map(x => [x.pos, x]));
   const maxPos = all.reduce((m, x) => Math.max(m, x.pos ?? -1), -1);
   let boxes = Math.max(1, Math.ceil((maxPos + 1) / BOX));
@@ -1035,7 +1055,7 @@ function renderVault() {
   const hitBoxes = new Set(), active = filtering();
   let hits = 0;
   if (active) for (const x of all) if (matches(x)) { hits++; hitBoxes.add(Math.floor(x.pos / BOX)); }
-  const name = s.boxNames[curBox] || `Box ${curBox + 1}`;
+  const name = names[curBox] || (fz ? `Fainted ${curBox + 1}` : `Box ${curBox + 1}`);
   let slots = '';
   for (let i = 0; i < BOX; i++) {
     const x = byPos.get(curBox * BOX + i);
@@ -1051,6 +1071,8 @@ function renderVault() {
   const usedBalls = [...new Set(all.map(x => x.ball).filter(Boolean))].sort();
   const usedMethods = [...new Set(all.map(x => x.method).filter(Boolean))].sort();
   $('#view').innerHTML = `
+  <div class="vtabs"><button class="pill${fz ? '' : ' on'}" data-act="vault-kind" data-v="caught">Caught · ${fmt(shinies().length)}</button><button class="pill${fz ? ' on' : ''}" data-act="vault-kind" data-v="fainted">Fainted · ${fmt(faintedList().length)}</button></div>
+  ${fz && !all.length ? '<p class="hint" style="margin:0 0 10px">Shinies that fainted or fled land here. Log one with “It fainted” on a hunt, or tick “It fainted or fled” when adding a shiny.</p>' : ''}
   <div class="layout">
     <section class="card boxcard" aria-label="PC box">
       <div class="boxhead">
@@ -1059,7 +1081,7 @@ function renderVault() {
         <button class="ghost round" data-act="box-next" aria-label="Next box">›</button>
       </div>
       <div class="slots">${slots}</div>
-      <div class="barlabels"><span>${inBox} / ${BOX} in this box</span><span>${all.length} shin${all.length === 1 ? 'y' : 'ies'} in total</span></div>
+      <div class="barlabels"><span>${inBox} / ${BOX} in this box</span><span>${all.length} ${fz ? 'fainted' : `shin${all.length === 1 ? 'y' : 'ies'}`} in total</span></div>
       <div class="dots" aria-label="Jump to box">${Array.from({length: boxes}, (_, i) => `<button class="${i === curBox ? 'on' : ''}${hitBoxes.has(i) ? ' hit' : ''}" data-act="box-go" data-i="${i}" aria-label="Box ${i + 1}">${i + 1}</button>`).join('')}</div>
       ${!all.length ? `<p class="meta" style="text-align:center;margin:18px 0 0">Your boxes are empty. Add shinies you caught before, or finish a hunt to fill them.</p>` : ''}
     </section>
@@ -1074,9 +1096,6 @@ function renderVault() {
         ${active ? `<div class="hint">${hits} match${hits === 1 ? '' : 'es'}${hitBoxes.size ? ' · ringed boxes have them' : ''}</div><button class="btn" data-act="clear-filters">Clear filters</button>` : ''}
       </div>
       <label class="card check"><input type="checkbox" id="colorgame"${s.colorByGame ? ' checked' : ''}> Colour slots by game</label>
-      ${(() => { const fl = hunts().filter(h => h.status === 'failed').sort((a, b) => (b.endedAt || 0) - (a.endedAt || 0));
-        return fl.length ? `<div class="card pad failed"><h2 class="sh">Failed hunts · ${fl.length}</h2>${fl.map(h => `<div class="fh">${sprite(h.target, h.spriteF, h.game) ? `<span style="width:40px;height:40px;flex:none">${sprite(h.target, h.spriteF, h.game)}</span>` : ''}<span style="flex:1;min-width:0"><b>${esc(h.target)}</b><small>${esc((GAME[h.game] || GAME.other).name)} · ${esc(h.method)} · ${fmt(h.count || 0)} encounters${elapsed(h) ? ' · ' + dur(elapsed(h)) : ''}${h.endedAt ? ' · ' + esc(new Date(h.endedAt).toLocaleDateString()) : ''}</small></span>
-          <button class="btn" data-act="resume-hunt" data-id="${esc(h.id)}">Resume</button><button class="x" data-act="del-failed" data-id="${esc(h.id)}" aria-label="Delete the ${esc(h.target)} hunt">×</button></div>`).join('')}</div>` : ''; })()}
     </aside>
   </div>`;
 }
@@ -1196,9 +1215,10 @@ function shinyForm(x, ctx) {
   const isNew = !x || !x.id;
   x = Object.assign({species:'', nickname:'', game:'sword', ball:'Poké Ball', method:'Random encounters', gender:'', encounters:'', date: today(), nature:'', level:'', location:'', notes:'', ability:'', ot:'', tid:'', metLevel:''}, x || {});
   const species = [...new Set(shinies().map(s => s.species).concat(hunts().map(h => h.target)))].sort();
-  openModal(`<h2>${fromHunt ? '✦ You found it!' : phase ? '✦ Phase shiny' : isNew ? 'Add a shiny' : 'Edit shiny'}</h2>
+  openModal(`<h2>${x.fainted && isNew ? 'It fainted… 💔' : fromHunt ? '✦ You found it!' : phase ? '✦ Phase shiny' : isNew ? 'Add a shiny' : 'Edit shiny'}</h2>
   ${fromHunt ? `<p class="meta" style="margin:0">Fill in the details and it’ll go straight into your boxes. The timer stops here.</p>` : ''}
-  ${phase ? `<p class="meta" style="margin:0">Logged as phase ${(phase.hunt.phases || []).length + 1} of your ${esc(phase.hunt.target)} hunt. Cancel to go back without logging it.</p>` : ''}
+  ${phase && x.fainted ? `<p class="meta" style="margin:0">It goes in your Fainted boxes and your ${esc(phase.hunt.target)} hunt carries on as phase ${(phase.hunt.phases || []).length + 1}.</p>` : ''}
+  ${phase && !x.fainted ? `<p class="meta" style="margin:0">Logged as phase ${(phase.hunt.phases || []).length + 1} of your ${esc(phase.hunt.target)} hunt. Cancel to go back without logging it.</p>` : ''}
   <form id="sf"><div class="fgrid">
     <div class="full prevrow"><label class="f">Pokémon<input class="in" name="species" required maxlength="40" list="splist" autocomplete="off" value="${esc(x.species)}"></label><div class="sprprev" id="sprev"></div></div>
     <label class="f">Nickname<input class="in" name="nickname" maxlength="24" value="${esc(x.nickname)}"></label>
@@ -1216,9 +1236,11 @@ function shinyForm(x, ctx) {
     <label class="f">Original Trainer (OT)<input class="in" name="ot" maxlength="24" value="${esc(x.ot)}"></label>
     <label class="f">ID No.<input class="in" name="tid" maxlength="12" inputmode="numeric" value="${esc(x.tid)}"></label>
     <label class="f full">Notes<textarea class="in" name="notes" maxlength="2000">${esc(x.notes)}</textarea></label>
+    <label class="check full"><input type="checkbox" name="fainted"${x.fainted ? ' checked' : ''}> It fainted or fled — goes in the Fainted boxes</label>
   </div><datalist id="splist">${nameOptions()}</datalist>
-  <div class="mfoot"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn primary">Save to my boxes</button></div></form>`, ov => {
+  <div class="mfoot"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn primary" id="sfsave">Save to my boxes</button></div></form>`, ov => {
     const f = ov.querySelector('#sf');
+    const lbl = () => { ov.querySelector('#sfsave').textContent = f.fainted.checked ? 'Save to Fainted' : 'Save to my boxes'; }; f.fainted.addEventListener('change', lbl); lbl();
     const pv = livePreview(f.species, ov.querySelector('#sprev'), () => f.gender.value === 'f', () => f.game.value);
     f.gender.addEventListener('change', pv); f.game.addEventListener('change', pv);
     f.addEventListener('submit', e => {
@@ -1229,8 +1251,10 @@ function shinyForm(x, ctx) {
       v.encounters = f.encounters.value === '' ? '' : Math.max(0, Math.floor(Number(f.encounters.value)));
       v.level = f.level.value === '' ? '' : Math.min(100, Math.max(1, Math.floor(Number(f.level.value))));
       if (!v.species) return;
+      v.fainted = f.fainted.checked;
+      const freePos = () => { const used = new Set(boxSet(v.fainted).filter(s => s.id !== x.id).map(s => s.pos)); let p = 0; while (used.has(p)) p++; return p; };
       if (isNew) {
-        const used = new Set(shinies().map(s => s.pos)); let pos = 0; while (used.has(pos)) pos++;
+        const pos = freePos();
         const id = newId('s_');
         const src = fromHunt || (phase && phase.hunt);
         const hcur = src ? {...docs.get(src.id), id: src.id} : null;
@@ -1238,13 +1262,13 @@ function shinyForm(x, ctx) {
         if (fromHunt) {
           const now = Date.now();
           put(src.id, {...docs.get(src.id), status: 'done', foundAt: now, shinyId: id, timeMs: elapsed(hcur, now), runningSince: null, lastIdle: null});
-          toast(`${v.species} is in your boxes! Congratulations ✦`);
+          toast(v.fainted ? `${v.species} is in your Fainted boxes 💔` : `${v.species} is in your boxes! Congratulations ✦`); SFX.play(v.fainted ? 'faint' : 'found');
         } else if (phase) {
           patch(src.id, {phases: [...(hcur.phases || []), {species: v.species, count: phase.count, timeMs: phase.timeMs, at: Date.now(), shinyId: id}]});
-          toast(`Phase logged — ${v.species} is in your boxes ✦`);
-        } else toast(`${v.species} added to ${S().boxNames[Math.floor(pos / BOX)] || 'Box ' + (Math.floor(pos / BOX) + 1)}`);
-        curBox = Math.floor(pos / BOX);
-      } else put(x.id, {...docs.get(x.id), ...v, updated: Date.now()});
+          toast(v.fainted ? `${v.species} is in your Fainted boxes — keep going, you’ve got this 💔` : `Phase logged — ${v.species} is in your boxes ✦`); SFX.play(v.fainted ? 'faint' : 'phase');
+        } else toast(v.fainted ? `${v.species} added to your Fainted boxes` : `${v.species} added to ${S().boxNames[Math.floor(pos / BOX)] || 'Box ' + (Math.floor(pos / BOX) + 1)}`);
+        curBox = Math.floor(pos / BOX); vaultKind = v.fainted ? 'fainted' : 'caught';
+      } else { const cur = docs.get(x.id), moved = !!cur.fainted !== v.fainted; put(x.id, {...cur, ...v, ...(moved ? {pos: freePos()} : {}), updated: Date.now()}); if (moved) toast(v.fainted ? 'Moved to your Fainted boxes' : 'Moved to your boxes'); }
       closeModal(); render();
     });
   });
@@ -1273,7 +1297,7 @@ function phaseForm(h) {
         shinyForm({species: sp, game: cur.game, method: cur.method, encounters: count - lastPhaseCount(cur)}, {kind: 'phase', hunt: cur, count, timeMs});
       } else {
         patch(h.id, {phases: [...(cur.phases || []), {species: sp, count, timeMs, at: Date.now(), shinyId: ''}]});
-        closeModal(); render(); toast(`Phase ${(cur.phases || []).length + 1} logged`);
+        closeModal(); render(); toast(`Phase ${(cur.phases || []).length + 1} logged`); SFX.play('phase');
       }
     });
   });
@@ -1345,7 +1369,7 @@ function viewShiny(id, tab) {
   sumId = id;
   const x = {...docs.get(id), id}; if (!x.species) return;
   const g = GAME[x.game] || GAME.other, sym = GSYM[x.gender || ''] || '';
-  const list = shinies().sort((a, b) => (a.pos ?? 0) - (b.pos ?? 0)), i = list.findIndex(s => s.id === id);
+  const list = boxSet(!!(docs.get(id) || {}).fainted).sort((a, b) => (a.pos ?? 0) - (b.pos ?? 0)), i = list.findIndex(s => s.id === id);
   const prev = list[(i - 1 + list.length) % list.length], next = list[(i + 1) % list.length];
   const ribbons = x.ribbons || [], journal = x.journal || [], vods = x.vods || [], pics = x.proof || [];
   const row = (l, v) => `<div><span>${l}</span>${v === '' || v == null ? '—' : esc(v)}</div>`;
@@ -1457,6 +1481,8 @@ function settingsModal() {
     <label class="check full"><input type="checkbox" id="animated"${s.animated !== false ? ' checked' : ''}> Animated sprites (when the game has them)</label>
     <label class="check full"><input type="checkbox" id="cries"${s.cries !== false ? ' checked' : ''}> Play a Pokémon’s cry when I tap it</label>
     <label class="f full">Cry volume<input type="range" id="cryvol" min="0" max="100" value="${s.cryVolume ?? 60}"></label>
+    <label class="check full"><input type="checkbox" id="sfx"${s.sfx !== false ? ' checked' : ''}> Sound effects (counting, phases, finds)</label>
+    <label class="f full">Sound effect volume<input type="range" id="sfxvol" min="0" max="100" value="${s.sfxVolume ?? 45}"></label>
     <label class="check full"><input type="checkbox" id="autostart"${s.autoStart ? ' checked' : ''}> Start the timer when I press +1</label>
   </div>
   <div class="lbl" style="margin-top:6px">Dropbox sync — shares everything with Starfall on your computers</div>
@@ -1483,6 +1509,8 @@ function settingsModal() {
     ov.querySelector('#animated').addEventListener('change', e => { saveSettings({animated: e.target.checked}); render(); });
     ov.querySelector('#cries').addEventListener('change', e => saveSettings({cries: e.target.checked}));
     ov.querySelector('#cryvol').addEventListener('change', e => saveSettings({cryVolume: Number(e.target.value)}));
+    ov.querySelector('#sfx').addEventListener('change', e => { saveSettings({sfx: e.target.checked}); if (e.target.checked) SFX.play('phase'); });
+    ov.querySelector('#sfxvol').addEventListener('change', e => { saveSettings({sfxVolume: Number(e.target.value)}); SFX.play('up'); });
     ov.querySelector('#autostart').addEventListener('change', e => saveSettings({autoStart: e.target.checked}));
     ov.querySelector('#importfile').addEventListener('change', e => importBackup(e.target.files[0]));
     ov.querySelector('#csvfile').addEventListener('change', e => importCSV(e.target.files[0]));
@@ -1509,6 +1537,34 @@ async function loadSnapshots() {
     box.innerHTML = list.length ? `<details><summary class="hint" style="cursor:pointer">Snapshots (${list.length})</summary><div class="rows" style="margin-top:6px">${list.slice(0, 40).map(x => `<div><span>${esc(new Date(x.time * 1000).toLocaleString())} · ${esc(x.name.replace(/^.*-(auto|manual|before-restore)\.zip$/, '$1'))}</span><span>${INFO.local ? `<button class="btn" style="min-height:34px;padding:4px 12px" data-act="restore-snap" data-id="${esc(x.name)}">Restore</button>` : ''}</span></div>`).join('')}</div></details>` : '';
   } catch (e) {}
 }
+// ---------- sound effects (made on the fly with Web Audio, no files) ----------
+const SFX = {
+  last: 0,
+  note(ctx, out, f, t, len, {type = 'sine', vol = .22, to = 0, attack = .004} = {}) {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = type; o.frequency.setValueAtTime(f, t); if (to) o.frequency.exponentialRampToValueAtTime(to, t + len);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + attack); g.gain.exponentialRampToValueAtTime(.0001, t + len);
+    o.connect(g); g.connect(out); o.start(t); o.stop(t + len + .02);
+  },
+  play(name) {
+    const s = S(); if (s.sfx === false) return;
+    const ctx = audioCtx(); if (!ctx) return;
+    const t = ctx.currentTime + .005, out = ctx.createGain(); out.gain.value = (s.sfxVolume ?? 45) / 100; out.connect(ctx.destination);
+    const n = (f, dt, len, o) => this.note(ctx, out, f, t + dt, len, o);
+    const wob = 1 + (Math.random() - .5) * .04;   // tiny pitch wobble so counting doesn't sound robotic
+    switch (name) {
+      case 'up': n(1568 * wob, 0, .09, {type: 'triangle', vol: .2}); n(3136 * wob, 0, .05, {vol: .05}); break;              // a soft "tink"
+      case 'down': n(988, 0, .1, {type: 'triangle', vol: .16, to: 740}); break;                                                // a little drop
+      case 'found': [1047, 1319, 1568, 2093, 2637].forEach((f, i) => { n(f, i * .07, .5, {type: 'triangle', vol: .16}); n(f * 2, i * .07 + .02, .3, {vol: .04}); });
+        for (let i = 0; i < 9; i++) n(2600 + Math.random() * 2600, .38 + i * .045, .18, {vol: .05}); break;                 // twinkly fanfare
+      case 'phase': n(1319, 0, .28, {type: 'triangle', vol: .17}); n(1760, .1, .38, {type: 'triangle', vol: .15}); n(3520, .12, .2, {vol: .03}); break;
+      case 'faint': n(784, 0, .35, {type: 'triangle', vol: .15}); n(659, .16, .35, {type: 'triangle', vol: .13}); n(523, .32, .6, {type: 'triangle', vol: .12}); break;   // soft and sad
+      case 'break': n(330, 0, .22, {type: 'sine', vol: .25, to: 165}); n(196, .02, .25, {type: 'triangle', vol: .08}); break;
+      case 'milestone': n(1760, 0, .22, {type: 'triangle', vol: .12}); n(2349, .06, .3, {type: 'triangle', vol: .1}); break;
+    }
+  }
+};
+
 // ---------- trainer stats ----------
 function shinyOdds(x) {
   const hunt = x.fromHunt ? docs.get(x.fromHunt) : x.phaseOf ? docs.get(x.phaseOf) : null;
@@ -1518,7 +1574,7 @@ function renderStats() {
   const sh = shinies(), hs = hunts();
   const enc = sh.reduce((a, x) => a + (Number(x.encounters) || 0), 0) + hs.filter(h => h.status !== 'done').reduce((a, h) => a + (h.count || 0), 0);
   const ms = sh.reduce((a, x) => a + (Number(x.timeMs) || 0), 0) + hs.filter(h => h.status !== 'done').reduce((a, h) => a + elapsed(h), 0);
-  const failed = hs.filter(h => h.status === 'failed'), active = activeHunts();
+  const active = activeHunts();
   const rated = sh.map(x => ({x, o: shinyOdds(x), n: Number(x.encounters)})).filter(r => r.o && r.n > 0).map(r => ({...r, r: r.n / r.o})).sort((a, b) => a.r - b.r);
   const lucky = rated.slice(0, 5), unlucky = rated.length > 5 ? rated.slice(-Math.min(5, rated.length - 5)).reverse() : [];
   const count = key => { const m = new Map(); for (const x of sh) { const k = key(x); if (k) m.set(k, (m.get(k) || 0) + 1); } return [...m].sort((a, b) => b[1] - a[1]); };
@@ -1531,7 +1587,7 @@ function renderStats() {
   $('#view').innerHTML = `
   <div class="stiles">
     ${tile(fmt(sh.length), sh.length === 1 ? 'shiny' : 'shinies')}${tile(fmt(enc), 'encounters')}${tile(ms ? dur(ms) : '—', 'hunting')}
-    ${tile(fmt(active.length), active.length === 1 ? 'hunt going' : 'hunts going')}${tile(fmt(failed.length), 'failed hunts')}
+    ${tile(fmt(active.length), active.length === 1 ? 'hunt going' : 'hunts going')}${tile(fmt(faintedList().length), 'fainted')}
     ${tile(rated.length ? Math.round(rated.reduce((a, r) => a + r.r, 0) / rated.length * 100) + '%' : '—', 'of the odds, on average')}
   </div>
   <div class="layout stats">
@@ -1643,25 +1699,24 @@ function readTrackerCSV(text) {
     const game = csvGame(g('game')); if (game === 'other' && g('game')) out.unknownGames.add(g('game'));
     const {m: method, keep} = csvMethod(g('method'));
     const st = loose(g('status'));
-    const kind = /fail|gaveup|abandon|retire|quit|stopped/.test(st) ? 'failed' : /hunt|active|progress|ongoing|current/.test(st) ? 'hunt' : 'shiny';
+    const kind = /fail|faint|fled|ranaway|lost|died/.test(st) ? 'fainted' : /hunt|active|progress|ongoing|current/.test(st) ? 'hunt' : 'shiny';
     const notes = [g('notes'), keep ? `Method: ${keep}` : '', g('game') && game === 'other' ? `Game: ${g('game')}` : ''].filter(Boolean).join('\n');
     const idBase = csvHash(rows[0].join('|') + '#' + r.join('|'));
-    if (kind === 'shiny') {
+    if (kind === 'shiny' || kind === 'fainted') {
       const vod = g('vod');
       out.shinies.push({id: 's_csv' + idBase, doc: {species: sp.name, nickname: g('nickname'), game, ball: csvBall(g('ball')), method, gender: csvGender(g('gender')),
         encounters: csvNum(g('encounters')), date: csvDate(g('date')) || csvDate(g('started')), nature: NATURES.find(n => n.toLowerCase() === g('nature').toLowerCase()) || titleCase(g('nature')),
         level: csvNum(g('level')), ability: titleCase(g('ability')), ot: g('ot'), tid: g('tid'), metLevel: csvNum(g('metLevel')), location: g('location'), notes,
         ribbons: g('ribbons') ? g('ribbons').split(/[;,|]/).map(x => x.trim()).filter(Boolean) : [], journal: [], proof: [],
         vods: /^https?:\/\//i.test(vod) ? [{url: vod, label: ''}] : [], evolved: yes(g('evolved')) || undefined,
-        timeMs: csvTime(g('time')) || '', fromHunt: '', phaseOf: '', created: Date.now(), imported: 'csv'}});
+        timeMs: csvTime(g('time')) || '', fromHunt: '', phaseOf: '', created: Date.now(), imported: 'csv', ...(kind === 'fainted' ? {fainted: true, ball: ''} : {})}});
     } else {
       const started = csvDate(g('started')), ended = csvDate(g('date'));
       const created = started ? new Date(started + 'T12:00').getTime() : Date.now() - (rows.length - idx) * 1000;
       const doc = {target: sp.name, game, method, charm: yes(g('charm')), customOdds: 0, count: csvNum(g('encounters')) || 0,
-        status: kind === 'failed' ? 'failed' : 'active', created, timeMs: csvTime(g('time')), runningSince: null, phases: [], notes, imported: 'csv'};
+        status: 'active', created, timeMs: csvTime(g('time')), runningSince: null, phases: [], notes, imported: 'csv'};
       if (chainKind(doc)) doc.chainStart = doc.count;   // the old app didn't know the chain, so it starts at 0
-      if (kind === 'failed') { doc.endedAt = ended ? new Date(ended + 'T12:00').getTime() : Date.now(); out.failed.push({id: 'h_csv' + idBase, doc}); }
-      else out.hunts.push({id: 'h_csv' + idBase, doc});
+      out.hunts.push({id: 'h_csv' + idBase, doc});
     }
   });
   return out;
@@ -1677,14 +1732,14 @@ async function importCSV(file) {
     if (cur && GAME[cur.game] && GAME[cur.game].legacy && GAME[x.doc.game] && !GAME[x.doc.game].legacy && famOf(x.doc.game) === cur.game) { put(x.id, {...cur, game: x.doc.game}); upgraded++; }
   }
   if (upgraded) { render(); toast(`Split ${fmt(upgraded)} ${upgraded === 1 ? 'entry' : 'entries'} into their exact games ✦`); }
-  const sh = fresh(res.shinies), hu = fresh(res.hunts), fa = fresh(res.failed);
+  const sh = fresh(res.shinies.filter(x => !x.doc.fainted)), hu = fresh(res.hunts), fa = fresh(res.shinies.filter(x => x.doc.fainted));
   const dup = res.shinies.length + res.hunts.length + res.failed.length - sh.length - hu.length - fa.length;
   const li = (n, one, many) => n ? `<li><b>${fmt(n)}</b> ${n === 1 ? one : many}</li>` : '';
   const warn = [];
   if (res.unknownSpecies.size) warn.push(`Not in the Pokédex (kept as typed): ${[...res.unknownSpecies].map(esc).join(', ')}`);
   if (res.unknownGames.size) warn.push(`Games saved as “Other game”: ${[...res.unknownGames].map(esc).join(', ')}`);
   openModal(`<h2>Import from ${esc(file.name)}</h2>
-    ${sh.length + hu.length + fa.length ? `<p class="meta">Starfall found:</p><ul style="margin:6px 0 10px;line-height:1.8">${li(sh.length, 'shiny for your Vault', 'shinies for your Vault')}${li(hu.length, 'hunt still in progress', 'hunts still in progress')}${li(fa.length, 'failed hunt (kept for the failed-hunts box)', 'failed hunts (kept for the failed-hunts box)')}</ul>`
+    ${sh.length + hu.length + fa.length ? `<p class="meta">Starfall found:</p><ul style="margin:6px 0 10px;line-height:1.8">${li(sh.length, 'shiny for your Vault', 'shinies for your Vault')}${li(hu.length, 'hunt still in progress', 'hunts still in progress')}${li(fa.length, 'fainted shiny for your Fainted boxes', 'fainted shinies for your Fainted boxes')}</ul>`
       : '<p class="meta">Everything in this file is already in Starfall.</p>'}
     ${dup ? `<p class="hint">${fmt(dup)} ${dup === 1 ? 'entry was' : 'entries were'} imported before and will be skipped.</p>` : ''}
     ${warn.map(w => `<p class="hint">${w}</p>`).join('')}
@@ -1692,13 +1747,15 @@ async function importCSV(file) {
     <div class="mfoot"><button class="btn" data-act="close">Cancel</button>${sh.length + hu.length + fa.length ? '<button class="btn primary" id="csvgo">Import</button>' : ''}</div>`, ov => {
     const go = ov.querySelector('#csvgo'); if (!go) return;
     go.addEventListener('click', () => {
-      const used = new Set(shinies().map(s => s.pos)); let pos = 0;
-      sh.sort((a, b) => (a.doc.date || '9999').localeCompare(b.doc.date || '9999'));
-      for (const x of sh) { while (used.has(pos)) pos++; used.add(pos); const d = {...x.doc, pos}; if (d.evolved === undefined) delete d.evolved; put(x.id, d); }
-      for (const x of [...hu, ...fa]) put(x.id, x.doc);
+      for (const [set, list] of [[shinies(), sh], [faintedList(), fa]]) {
+        const used = new Set(set.map(s => s.pos)); let pos = 0;
+        list.sort((a, b) => (a.doc.date || '9999').localeCompare(b.doc.date || '9999'));
+        for (const x of list) { while (used.has(pos)) pos++; used.add(pos); const d = {...x.doc, pos}; if (d.evolved === undefined) delete d.evolved; put(x.id, d); }
+      }
+      for (const x of hu) put(x.id, x.doc);
       if (hu.length && !currentHunt()) saveSettings({activeHunt: hu[0].id});
       closeModal(); render();
-      toast(`Imported ${[sh.length && fmt(sh.length) + (sh.length === 1 ? ' shiny' : ' shinies'), hu.length && fmt(hu.length) + (hu.length === 1 ? ' hunt' : ' hunts'), fa.length && fmt(fa.length) + ' failed'].filter(Boolean).join(', ')} ✦`);
+      toast(`Imported ${[sh.length && fmt(sh.length) + (sh.length === 1 ? ' shiny' : ' shinies'), hu.length && fmt(hu.length) + (hu.length === 1 ? ' hunt' : ' hunts'), fa.length && fmt(fa.length) + ' fainted'].filter(Boolean).join(', ')} ✦`);
     });
   });
 }
@@ -1737,20 +1794,19 @@ document.addEventListener('click', e => {
     case 'dec': bump(-1); break;
     case 'undo': undo(); break;
     case 'chain-break': if (h) { const ck = chainKind(h); if ((h.count || 0) - (h.chainStart || 0) === 0) { toast('Your chain is already at 0'); break; }
-      if (confirmTwice('Tap again — ' + ck.btn.toLowerCase())) { patch(h.id, {chainStart: h.count || 0}); renderHunt(); toast(ck.lbl === 'Cleared' ? 'New outbreak — count starts again ✦' : ck.lbl + ' reset to 0'); } } break;
+      if (confirmTwice('Tap again — ' + ck.btn.toLowerCase())) { patch(h.id, {chainStart: h.count || 0}); renderHunt(); SFX.play('break'); toast(ck.lbl === 'Cleared' ? 'New outbreak — count starts again ✦' : ck.lbl + ' reset to 0'); } } break;
     case 'pick-hunt': saveSettings({activeHunt: id}); render(); break;
     case 'new-hunt': huntForm(null); break;
     case 'edit-hunt': if (h) huntForm(h); break;
     case 'set-count': startEditCount(); break;
-    case 'give-up': if (h && confirmTwice('Tap again to give up')) { const now = Date.now(); put(h.id, {...docs.get(h.id), status: 'failed', endedAt: now, timeMs: elapsed(h, now), runningSince: null, lastIdle: null}); toast(`${h.target} moved to Failed hunts in My Shinies`); render(); } break;
-    case 'resume-hunt': { const x = docs.get(id); if (x) { put(id, {...x, status: 'active', endedAt: null}); saveSettings({activeHunt: id}); location.hash = '#hunt'; render(); toast(`Back on the ${x.target} hunt ✦`); } break; }
-    case 'del-failed': if (confirmTwice('Delete?')) { del(id); render(); } break;
     case 'del-hunt': if (h && confirmTwice('Tap again to delete')) { del(h.id); closeModal(); render(); } break;
     case 'found': if (h) shinyForm({species: h.target, game: h.game, method: h.method, encounters: h.count || 0}, {kind: 'found', hunt: h}); break;
     case 'timer': if (h) { h.runningSince ? pauseTimer(h) : startTimer(h); renderHunt(); } break;
     case 'take-back': if (h && h.lastIdle) { patch(h.id, {timeMs: Math.max(0, (h.timeMs || 0) - h.lastIdle.ms), lastIdle: null}); renderHunt(); toast(`Took back ${dur(h.lastIdle.ms)}`); } break;
     case 'keep-idle': if (h) { patch(h.id, {lastIdle: null}); renderHunt(); } break;
     case 'phase': if (h) phaseForm(h); break;
+    case 'fainted': if (h) { const cur = {...docs.get(h.id), id: h.id}; shinyForm({species: h.target, game: h.game, method: h.method, encounters: (h.count || 0) - lastPhaseCount(cur), ball: '', fainted: true}, {kind: 'phase', hunt: cur, count: h.count || 0, timeMs: elapsed(cur)}); } break;
+    case 'vault-kind': vaultKind = b.dataset.v; curBox = 0; render(); break;
     case 'sprite-gender': if (h) { patch(h.id, {spriteF: !h.spriteF}); renderHunt(); } break;
     case 'del-phase': if (h && confirmTwice('Sure?')) { const ph = [...(h.phases || [])]; ph.splice(Number(b.dataset.i), 1); patch(h.id, {phases: ph}); renderHunt(); toast('Phase removed — any shiny from it stays in your boxes'); } break;
     case 'add-shiny': shinyForm(null); break;
@@ -1798,7 +1854,7 @@ document.addEventListener('change', e => {
   const map = {'f-game': 'game', 'f-ball': 'ball', 'f-method': 'method', 'f-gender': 'gender'};
   if (map[t.id]) { filt[map[t.id]] = t.value; renderVault(); }
   if (t.id === 'colorgame') saveSettings({colorByGame: t.checked}), renderVault();
-  if (t.id === 'boxname') { const names = [...(S().boxNames || [])]; names[curBox] = t.value.trim(); saveSettings({boxNames: names}); }
+  if (t.id === 'boxname') { const key = vaultKind === 'fainted' ? 'faintBoxNames' : 'boxNames'; const names = [...(S()[key] || [])]; names[curBox] = t.value.trim(); saveSettings({[key]: names}); }
 });
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && modalOpen) { closeModal(); return; }
