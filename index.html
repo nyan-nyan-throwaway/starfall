@@ -287,7 +287,33 @@ const GAMES = [
   {id:'sv',   name:'Scarlet / Violet',             gen:9, base:4096, charm:2, masuda:5, color:'#FFAFA0'},
   {id:'other',name:'Other game',                   gen:0, base:0,    charm:0, masuda:0, color:'#D9CCFF'}
 ];
+// each version is its own game; fam = the pair/trio it belongs to (odds, methods and sprites are shared)
+const VERSIONS = [
+  ['gold', 'Gold', 'gsc', '#F5D77A'], ['silver', 'Silver', 'gsc', '#D5DCE8'], ['crystal', 'Crystal', 'gsc', '#A8E6F0'],
+  ['ruby', 'Ruby', 'rse', '#F58A9A'], ['sapphire', 'Sapphire', 'rse', '#8AA8F5'], ['emerald', 'Emerald', 'rse', '#8FD9A8'],
+  ['firered', 'FireRed', 'frlg', '#FF9A7A'], ['leafgreen', 'LeafGreen', 'frlg', '#A8DC8A'],
+  ['diamond', 'Diamond', 'dppt', '#A8C8FF'], ['pearl', 'Pearl', 'dppt', '#F5C2D6'], ['platinum', 'Platinum', 'dppt', '#C9CCD6'],
+  ['heartgold', 'HeartGold', 'hgss', '#F7D27A'], ['soulsilver', 'SoulSilver', 'hgss', '#CFD6E4'],
+  ['black', 'Black', 'bw', '#9A9AAE'], ['white', 'White', 'bw', '#EEEEF4'], ['black2', 'Black 2', 'b2w2', '#8E9CB8'], ['white2', 'White 2', 'b2w2', '#F2D6D6'],
+  ['x', 'X', 'xy', '#7FB8FF'], ['y', 'Y', 'xy', '#FF8A9A'], ['omegaruby', 'Omega Ruby', 'oras', '#FF8C8C'], ['alphasapphire', 'Alpha Sapphire', 'oras', '#7FA8F0'],
+  ['sun', 'Sun', 'sm', '#FFB36B'], ['moon', 'Moon', 'sm', '#9F8FE8'], ['ultrasun', 'Ultra Sun', 'usum', '#FFA35C'], ['ultramoon', 'Ultra Moon', 'usum', '#8F7FF0'],
+  ['letsgopikachu', 'Let’s Go, Pikachu!', 'lgpe', '#FFE27A'], ['letsgoeevee', 'Let’s Go, Eevee!', 'lgpe', '#D9B48A'],
+  ['sword', 'Sword', 'swsh', '#8FC8F2'], ['shield', 'Shield', 'swsh', '#F28FB0'],
+  ['brilliantdiamond', 'Brilliant Diamond', 'bdsp', '#9FB8FF'], ['shiningpearl', 'Shining Pearl', 'bdsp', '#F2B8D9'],
+  ['pla', 'Legends: Arceus', 'pla', '#C9E4B0'], ['scarlet', 'Scarlet', 'sv', '#FF9A8A'], ['violet', 'Violet', 'sv', '#C29AF0']
+];
+{
+  const fams = Object.fromEntries(GAMES.map(g => [g.id, g]));
+  for (const g of GAMES) { g.fam = g.id; if (g.id !== 'other' && g.id !== 'pla') g.legacy = true; }   // the old combined entries, kept for older saves
+  const other = GAMES.pop(), pla = GAMES.find(g => g.id === 'pla');
+  for (const [id, name, fam, color] of VERSIONS) {
+    if (id === 'pla') { GAMES.splice(GAMES.indexOf(pla), 1); GAMES.push(pla); continue; }
+    GAMES.push({...fams[fam], id, name, fam, color, legacy: false});
+  }
+  GAMES.push(other);
+}
 const GAME = Object.fromEntries(GAMES.map(g => [g.id, g]));
+const famOf = gid => (GAME[gid] || GAME.other).fam;
 // methods: g = the games that have it (none = every game); odds are worked out in autoP()
 const METHODS = [
   {n:'Random encounters'}, {n:'Soft resets'},
@@ -299,7 +325,7 @@ const METHODS = [
   {n:'Raid', g:['swsh', 'sv']}, {n:'Event / gift'}, {n:'Trade'}, {n:'Other'}
 ];
 const METHOD = Object.fromEntries(METHODS.map(m => [m.n, m]));
-const methodOk = (m, g) => !!m && (g.id === 'other' || ((!m.g || m.g.includes(g.id)) && !(m.not || []).includes(g.id) && (!m.ok || m.ok(g))));
+const methodOk = (m, g) => !!m && (g.fam === 'other' || ((!m.g || m.g.includes(g.fam)) && !(m.not || []).includes(g.fam) && (!m.ok || m.ok(g))));
 const methodsFor = gid => METHODS.filter(m => methodOk(m, GAME[gid] || GAME.other));
 const BALLS = ['Poké Ball','Great Ball','Ultra Ball','Master Ball','Premier Ball','Luxury Ball','Heal Ball','Net Ball','Dive Ball','Nest Ball','Repeat Ball','Timer Ball','Quick Ball','Dusk Ball','Cherish Ball','Friend Ball','Level Ball','Lure Ball','Heavy Ball','Love Ball','Fast Ball','Moon Ball','Dream Ball','Beast Ball','Safari Ball','Sport Ball','Park Ball','Strange Ball','Other'];
 const NATURES = ['Hardy','Lonely','Brave','Adamant','Naughty','Bold','Docile','Relaxed','Impish','Lax','Timid','Hasty','Serious','Jolly','Naive','Modest','Mild','Quiet','Bashful','Rash','Calm','Gentle','Sassy','Careful','Quirky'];
@@ -329,7 +355,7 @@ const pr = (base, rolls) => 1 - Math.pow(1 - 1 / base, rolls);
 const BEST = {chain: 1e9, sl: 999, kos: 999};
 // chain methods: the count since the chain started is the chain; "Chain broke" starts it again
 function chainKind(h) {
-  const g = (GAME[h.game] || GAME.other).id;
+  const g = famOf(h.game);
   switch (h.method) {
     case 'Chain fishing': return {cap: 20, lbl: 'Chain', btn: 'Chain broke', form: 'Current fishing chain'};
     case 'Poké Radar': return {cap: 40, lbl: 'Chain', btn: 'Chain broke', form: 'Current Radar chain'};
@@ -339,22 +365,22 @@ function chainKind(h) {
   }
   return null;
 }
-const charmIgnored = h => ['Poké Radar', 'Raid', 'Breeding with a shiny parent'].includes(h.method) || (h.game === 'bdsp' && !['Masuda method', 'Egg (other)'].includes(h.method));
+const charmIgnored = h => ['Poké Radar', 'Raid', 'Breeding with a shiny parent'].includes(h.method) || (famOf(h.game) === 'bdsp' && !['Masuda method', 'Egg (other)'].includes(h.method));
 function stateAt(h, n) { return {chain: Math.max(0, n - (h.chainStart || 0)), sl: Math.min(999, (Number(h.searchLevel) || 0) + n), kos: (Number(h.startKOs) || 0) + n}; }
 function autoP(h, st) {
   const g = GAME[h.game] || GAME.other, m = METHOD[h.method];
   if (!g.base || !methodOk(m, g)) return null;
   const B = g.base, c = h.charm && g.charm && !charmIgnored(h) ? g.charm : 0, ch = st.chain;
-  const sp = g.id === 'sv' ? Math.max(0, Math.min(3, Number(h.sparkle) || 0)) : 0;
-  const rs = g.id === 'pla' ? ({'10': 1, perfect: 3}[h.research] || 0) : 0;
-  const lure = g.id === 'lgpe' && h.lure ? 1 : 0;
+  const sp = g.fam === 'sv' ? Math.max(0, Math.min(3, Number(h.sparkle) || 0)) : 0;
+  const rs = g.fam === 'pla' ? ({'10': 1, perfect: 3}[h.research] || 0) : 0;
+  const lure = g.fam === 'lgpe' && h.lure ? 1 : 0;
   switch (m.n) {
     case 'Random encounters': case 'Soft resets': return pr(B, 1 + c + sp + rs + lure);
     case 'Masuda method': return pr(B, 1 + c + g.masuda);
     case 'Egg (other)': return pr(B, 1 + c);
     case 'Breeding with a shiny parent': return 1 / 64;
     case 'Chain fishing': return pr(B, 1 + c + 2 * Math.min(ch, 20));
-    case 'Poké Radar': { const k = Math.min(ch, 40), d = g.id === 'dppt' ? 8200 - 200 * k : 4100 - 100 * k; return Math.ceil(65535 / d) / 65536; }
+    case 'Poké Radar': { const k = Math.min(ch, 40), d = g.fam === 'dppt' ? 8200 - 200 * k : 4100 - 100 * k; return Math.ceil(65535 / d) / 65536; }
     case 'DexNav': {
       const sl = st.sl, t = (Math.min(sl, 100) * 6 + Math.max(0, Math.min(sl, 200) - 100) * 2 + Math.max(0, sl - 200)) / 100;
       const pf = Math.ceil(t) / 10000;
@@ -366,7 +392,7 @@ function autoP(h, st) {
     case 'Catch combo': return pr(B, 1 + c + lure + (ch >= 31 ? 11 : ch >= 21 ? 7 : ch >= 11 ? 3 : 0));
     case 'Number battled (Brilliant aura)': { const k = st.kos; return pr(B, 1 + c + (k >= 500 ? 6 : k >= 300 ? 5 : k >= 200 ? 4 : k >= 100 ? 3 : k >= 50 ? 2 : k >= 1 ? 1 : 0)); }
     case 'Dynamax Adventures': return c ? 1 / 100 : 1 / 300;
-    case 'Mass outbreak': return g.id === 'pla' ? pr(B, 1 + c + 25 + rs) : pr(B, 1 + c + sp + (ch >= 60 ? 2 : ch >= 30 ? 1 : 0));
+    case 'Mass outbreak': return g.fam === 'pla' ? pr(B, 1 + c + 25 + rs) : pr(B, 1 + c + sp + (ch >= 60 ? 2 : ch >= 30 ? 1 : 0));
     case 'Massive mass outbreak': return pr(B, 1 + c + 12 + rs);
     case 'Sandwich / Sparkling Power': return pr(B, 1 + c + sp);
     case 'Raid': return 1 / B;
@@ -695,6 +721,7 @@ function fileIn(folder, key, female) {
   return f.keys.has(key) ? `${RAW}${folder}/${key}.${f.odd[key] || f.ext}` : '';
 }
 function spriteUrl(name, female, game, still) {
+  game = famOf(game);
   const k = DEX && IDX && keyFor(name); if (!k) return '';
   const folders = [];
   if (S().spriteStyle !== 'base') { if (!still) folders.push(...(ANIM[game] || [])); folders.push(...(STILL[game] || [])); }
@@ -703,13 +730,13 @@ function spriteUrl(name, female, game, still) {
   return '';
 }
 const hasFemale = name => { const k = keyFor(name); return !!(k && IDX && IDX.sets.shiny.female.has(k)); };
-const pxClass = game => (S().spriteStyle === 'base' || PIXEL.has(game) || !GAME[game] || game === 'other') ? ' px' : '';
+const pxClass = game => (S().spriteStyle === 'base' || PIXEL.has(famOf(game)) || !GAME[game] || game === 'other') ? ' px' : '';
 function sprite(name, female, game, cls = 'spr') {
   const u = spriteUrl(name, female, game, true);
   return u ? `<img class="${cls}${pxClass(game)}" src="${u}" alt="" loading="lazy" data-n="${esc(name)}">` : '';
 }
 function orb(name, female, game, cls = '') {
-  const anim = S().animated !== false && ANIMATED.has(game);
+  const anim = S().animated !== false && ANIMATED.has(famOf(game));
   const u = spriteUrl(name, female, game, !anim);
   return u ? `<span class="orb has ${cls}"><img class="spr big${pxClass(game)}" src="${u}" alt="" data-n="${esc(name)}"></span>`
            : `<span class="orb ${cls}" style="${orbStyle(name)}" aria-hidden="true">${initials(name)}</span>`;
@@ -736,7 +763,7 @@ async function playCry(name, game) {
   const k = keyFor(name); if (!k) return;
   const sid = String(KEY2SID.get(k) || ''), num = /^\d+$/.test(k) ? k : sid;
   let url = '';
-  if (PIXEL.has(game) && IDX.cries.legacy.has(sid)) url = `cries/legacy/${sid}.mp3`;
+  if (PIXEL.has(famOf(game)) && IDX.cries.legacy.has(sid)) url = `cries/legacy/${sid}.mp3`;
   else if (IDX.cries.latest.has(num)) url = `cries/latest/${num}.mp3`;
   else if (IDX.cries.latest.has(sid)) url = `cries/latest/${sid}.mp3`;
   if (!url) return;
@@ -777,7 +804,7 @@ function toast(t) {
   $('#app').appendChild(d); setTimeout(() => d.remove(), 3200);
 }
 const opts = (list, sel) => list.map(o => { const [v, l] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(v)}"${v === sel ? ' selected' : ''}>${esc(l)}</option>`; }).join('');
-const gameOpts = sel => GAMES.map(g => `<option value="${g.id}"${g.id === sel ? ' selected' : ''}>${esc(g.name)}</option>`).join('');
+const gameOpts = sel => GAMES.filter(g => !g.legacy || g.id === sel).map(g => `<option value="${g.id}"${g.id === sel ? ' selected' : ''}>${esc(g.name)}</option>`).join('');
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
 // ---------- render ----------
@@ -863,9 +890,9 @@ function renderHunt() {
         <div><span>Game</span><span>${esc(g.name)}</span></div>
         <div><span>Method</span><span>${esc(h.method)}</span></div>
         <div><span>Shiny Charm</span><span>${!g.charm && g.id !== 'other' ? 'Not in this game' : h.charm ? 'Yes' : 'No'}</span></div>
-        ${h.game === 'sv' && h.sparkle > 0 ? `<div><span>Sparkling Power</span><span>Level ${esc(h.sparkle)}</span></div>` : ''}
-        ${h.game === 'pla' && h.research ? `<div><span>Research</span><span>${h.research === 'perfect' ? 'Perfect' : 'Level 10'}</span></div>` : ''}
-        ${h.game === 'lgpe' && h.lure ? `<div><span>Lure</span><span>Active</span></div>` : ''}
+        ${famOf(h.game) === 'sv' && h.sparkle > 0 ? `<div><span>Sparkling Power</span><span>Level ${esc(h.sparkle)}</span></div>` : ''}
+        ${famOf(h.game) === 'pla' && h.research ? `<div><span>Research</span><span>${h.research === 'perfect' ? 'Perfect' : 'Level 10'}</span></div>` : ''}
+        ${famOf(h.game) === 'lgpe' && h.lure ? `<div><span>Lure</span><span>Active</span></div>` : ''}
         <div><span>Started</span><span>${esc(started)}</span></div>
       </div>
       <button class="btn primary" data-act="found">✦ Found it!</button>
@@ -1045,7 +1072,7 @@ function closeModal(reopening) { const o = $('#overlay'); if (o) o.remove(); mod
 
 function huntForm(h) {
   const isNew = !h;
-  h = h || {target:'', game:'swsh', method:'Random encounters', charm:false, customOdds:0, count:0};
+  h = h || {target:'', game:'sword', method:'Random encounters', charm:false, customOdds:0, count:0};
   const chainNow = Math.max(0, (h.count || 0) - (h.chainStart || 0));
   openModal(`<h2>${isNew ? 'New hunt' : 'Edit hunt'}</h2>
   <form id="hf"><div class="fgrid">
@@ -1096,9 +1123,9 @@ function huntForm(h) {
       f.charm.disabled = !g.charm && g.id !== 'other';
       if (f.charm.disabled) f.charm.checked = false;
       show('chain', !!ck); if (ck) ov.querySelector('#chainlbl').textContent = ck.form;
-      show('lure', g.id === 'lgpe' && ['Random encounters', 'Catch combo'].includes(M));
-      show('sparkle', g.id === 'sv' && ['Random encounters', 'Mass outbreak', 'Sandwich / Sparkling Power'].includes(M));
-      show('research', g.id === 'pla' && ['Random encounters', 'Mass outbreak', 'Massive mass outbreak'].includes(M));
+      show('lure', g.fam === 'lgpe' && ['Random encounters', 'Catch combo'].includes(M));
+      show('sparkle', g.fam === 'sv' && ['Random encounters', 'Mass outbreak', 'Sandwich / Sparkling Power'].includes(M));
+      show('research', g.fam === 'pla' && ['Random encounters', 'Mass outbreak', 'Massive mass outbreak'].includes(M));
       show('sl', M === 'DexNav'); show('kos', M === 'Number battled (Brilliant aura)');
       show('own', auto); show('odds', !auto || v.useCustom);
       ov.querySelector('#oddslbl').textContent = auto ? 'Your own odds (1 in …)' : 'Odds for this method (1 in …)';
@@ -1107,7 +1134,7 @@ function huntForm(h) {
         : `1 / ${fmt(o)}` + (b && Math.abs(b - o) > .05 ? ` now · up to 1 / ${fmt(b)}` : '');
       const notes = [];
       if (auto && !v.useCustom) notes.push('Worked out for you from the game, method and Shiny Charm.');
-      if (v.charm && g.charm && charmIgnored(v) && auto && !v.useCustom) notes.push(g.id === 'bdsp' ? 'In BD/SP the Shiny Charm only helps with eggs.' : 'The Shiny Charm doesn’t change these odds.');
+      if (v.charm && g.charm && charmIgnored(v) && auto && !v.useCustom) notes.push(g.fam === 'bdsp' ? 'In BD/SP the Shiny Charm only helps with eggs.' : 'The Shiny Charm doesn’t change these odds.');
       if (ck && auto && !v.useCustom) notes.push(`Your chain is counted from your encounters — press “${ck.btn}” on the hunt when it breaks.`);
       if (M === 'DexNav') notes.push('The search level goes up with every encounter you count.');
       if (M === 'Number battled (Brilliant aura)') notes.push('The number battled goes up with every encounter you count.');
@@ -1139,7 +1166,7 @@ function huntForm(h) {
 function shinyForm(x, ctx) {
   const fromHunt = ctx && ctx.kind === 'found' ? ctx.hunt : null, phase = ctx && ctx.kind === 'phase' ? ctx : null;
   const isNew = !x || !x.id;
-  x = Object.assign({species:'', nickname:'', game:'swsh', ball:'Poké Ball', method:'Random encounters', gender:'', encounters:'', date: today(), nature:'', level:'', location:'', notes:'', ability:'', ot:'', tid:'', metLevel:''}, x || {});
+  x = Object.assign({species:'', nickname:'', game:'sword', ball:'Poké Ball', method:'Random encounters', gender:'', encounters:'', date: today(), nature:'', level:'', location:'', notes:'', ability:'', ot:'', tid:'', metLevel:''}, x || {});
   const species = [...new Set(shinies().map(s => s.species).concat(hunts().map(h => h.target)))].sort();
   openModal(`<h2>${fromHunt ? '✦ You found it!' : phase ? '✦ Phase shiny' : isNew ? 'Add a shiny' : 'Edit shiny'}</h2>
   ${fromHunt ? `<p class="meta" style="margin:0">Fill in the details and it’ll go straight into your boxes. The timer stops here.</p>` : ''}
@@ -1479,18 +1506,17 @@ const CSV_COLS = {
   ribbons: ['ribbonsmarks', 'ribbons', 'marks', 'ribbon'], evolved: ['evolved'], vod: ['vodlink', 'vod', 'video', 'videolink', 'clip'],
   notes: ['notes', 'note', 'comments'], ot: ['ot', 'originaltrainer', 'trainer'], tid: ['tid', 'id', 'idno', 'trainerid']
 };
-const CSV_GAMES = {gsc: ['gold', 'silver', 'crystal', 'gsc', 'goldsilvercrystal', 'goldsilver'], rse: ['ruby', 'sapphire', 'emerald', 'rse', 'rubysapphire', 'rubysapphireemerald'],
-  frlg: ['firered', 'leafgreen', 'frlg', 'fireredleafgreen'], dppt: ['diamond', 'pearl', 'platinum', 'dppt', 'dp', 'diamondpearl', 'diamondpearlplatinum'],
-  hgss: ['heartgold', 'soulsilver', 'hgss', 'heartgoldsoulsilver'], bw: ['black', 'white', 'bw', 'blackwhite'], b2w2: ['black2', 'white2', 'b2w2', 'black2white2'],
-  xy: ['x', 'y', 'xy'], oras: ['omegaruby', 'alphasapphire', 'oras', 'omegarubyalphasapphire'], sm: ['sun', 'moon', 'sm', 'sunmoon'],
-  usum: ['ultrasun', 'ultramoon', 'usum', 'ultrasunultramoon'], lgpe: ['letsgopikachu', 'letsgoeevee', 'lgpe', 'letsgo', 'letsgopikachueevee', 'lgp', 'lge'],
-  swsh: ['sword', 'shield', 'swsh', 'swordshield'], bdsp: ['brilliantdiamond', 'shiningpearl', 'bdsp', 'brilliantdiamondshiningpearl'],
-  pla: ['legendsarceus', 'arceus', 'pla', 'la'], sv: ['scarlet', 'violet', 'sv', 'scarletviolet']};
+const CSV_GAMES = {gsc: ['gsc', 'goldsilvercrystal', 'goldsilver'], rse: ['rse', 'rubysapphire', 'rubysapphireemerald'], frlg: ['frlg', 'fireredleafgreen'],
+  dppt: ['dppt', 'dp', 'diamondpearl', 'diamondpearlplatinum'], hgss: ['hgss', 'heartgoldsoulsilver'], bw: ['bw', 'blackwhite'], b2w2: ['b2w2', 'black2white2', 'bw2'],
+  xy: ['xy'], oras: ['oras', 'omegarubyalphasapphire'], sm: ['sm', 'sunmoon'], usum: ['usum', 'ultrasunultramoon'], lgpe: ['lgpe', 'letsgo', 'letsgopikachueevee'],
+  swsh: ['swsh', 'swordshield'], bdsp: ['bdsp', 'brilliantdiamondshiningpearl'], sv: ['sv', 'scarletviolet'],
+  pla: ['pla', 'la', 'legendsarceus', 'arceus'], omegaruby: ['or'], alphasapphire: ['as'], letsgopikachu: ['lgp'], letsgoeevee: ['lge'],
+  brilliantdiamond: ['bd'], shiningpearl: ['sp'], firered: ['fr'], leafgreen: ['lg'], heartgold: ['hg'], soulsilver: ['ss'], black2: ['b2'], white2: ['w2'], ultrasun: ['us'], ultramoon: ['um']};
 const CSV_GAME = new Map(Object.entries(CSV_GAMES).flatMap(([id, a]) => a.map(x => [x, id])));
 function csvGame(v) {
   let l = loose(v).replace(/^pokemon/, ''); if (!l) return 'other';
   if (CSV_GAME.has(l)) return CSV_GAME.get(l);
-  for (const g of GAMES) if (loose(g.name) === l) return g.id;
+  for (const g of GAMES) if (loose(g.name) === l || g.id === l) return g.id;
   const hit = [...CSV_GAME.keys()].filter(k => k.length > 3 && l.includes(k)).sort((a, b) => b.length - a.length)[0];
   return hit ? CSV_GAME.get(hit) : 'other';
 }
@@ -1580,6 +1606,12 @@ async function importCSV(file) {
   let res;
   try { res = readTrackerCSV(await file.text()); } catch (e) { toast('Couldn’t read that file: ' + e.message); return; }
   const fresh = list => list.filter(x => !docs.has(x.id));
+  let upgraded = 0;
+  for (const x of [...res.shinies, ...res.hunts, ...res.failed]) {
+    const cur = docs.get(x.id);
+    if (cur && GAME[cur.game] && GAME[cur.game].legacy && GAME[x.doc.game] && !GAME[x.doc.game].legacy && famOf(x.doc.game) === cur.game) { put(x.id, {...cur, game: x.doc.game}); upgraded++; }
+  }
+  if (upgraded) { render(); toast(`Split ${fmt(upgraded)} ${upgraded === 1 ? 'entry' : 'entries'} into their exact games ✦`); }
   const sh = fresh(res.shinies), hu = fresh(res.hunts), fa = fresh(res.failed);
   const dup = res.shinies.length + res.hunts.length + res.failed.length - sh.length - hu.length - fa.length;
   const li = (n, one, many) => n ? `<li><b>${fmt(n)}</b> ${n === 1 ? one : many}</li>` : '';
@@ -1654,7 +1686,7 @@ document.addEventListener('click', e => {
     case 'sprite-gender': if (h) { patch(h.id, {spriteF: !h.spriteF}); renderHunt(); } break;
     case 'del-phase': if (h && confirmTwice('Sure?')) { const ph = [...(h.phases || [])]; ph.splice(Number(b.dataset.i), 1); patch(h.id, {phases: ph}); renderHunt(); toast('Phase removed — any shiny from it stays in your boxes'); } break;
     case 'add-shiny': shinyForm(null); break;
-    case 'view-shiny': { const x = docs.get(id); if (x) playCry(x.species, x.game); viewShiny(id); break; }
+    case 'view-shiny': { const x = docs.get(id); if (x) { playCry(x.species, x.game); animateSlot(b, x); } viewShiny(id); break; }
     case 'cry': if (h) playCry(h.target, h.game); break;
     case 'cry-shiny': { const x = docs.get(id); if (x) playCry(x.species, x.game); break; }
     case 'edit-shiny': shinyForm({...docs.get(id), id}); break;
@@ -1678,12 +1710,13 @@ document.addEventListener('click', e => {
     case 'close': closeModal(); break;
   }
 });
-document.addEventListener('mouseover', e => {
-  const sl = e.target.closest && e.target.closest('.slot[data-id]');
-  if (!sl || sl.dataset.anim || S().animated === false) return;
-  const x = docs.get(sl.dataset.id), img = sl.querySelector('img.spr'); if (!x || !img || !ANIMATED.has(x.game)) return;
+// boxes show still sprites; the Pokémon you tap starts moving (until you tap another)
+function animateSlot(sl, x) {
+  document.querySelectorAll('.slot[data-anim]').forEach(o => { const ox = docs.get(o.dataset.id), im = o.querySelector('img.spr'); delete o.dataset.anim; if (ox && im) im.src = spriteUrl(ox.species, ox.gender === 'f', ox.game, true); });
+  const img = sl && sl.querySelector && sl.querySelector('img.spr');
+  if (!img || S().animated === false || !ANIMATED.has(famOf(x.game))) return;
   sl.dataset.anim = '1'; img.src = spriteUrl(x.species, x.gender === 'f', x.game, false);
-});
+}
 document.addEventListener('dblclick', e => { if (e.target.closest('#count')) startEditCount(); });
 document.addEventListener('input', e => {
   const t = e.target;
