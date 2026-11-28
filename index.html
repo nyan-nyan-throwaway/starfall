@@ -1139,7 +1139,7 @@ function renderVault() {
 // ---------- modals ----------
 function openModal(html, mount, cls = '') {
   const keepScroll = cls && $('#overlay .sumbody') ? $('#overlay').scrollTop : 0;
-  closeModal(true);
+  const was = modalOpen; closeModal(true); if (!was) SFX.play('open');
   const ov = document.createElement('div');
   ov.className = 'overlay'; ov.id = 'overlay';
   ov.innerHTML = `<div class="modal ${cls}" role="dialog" aria-modal="true">${html}</div>`;
@@ -1150,7 +1150,7 @@ function openModal(html, mount, cls = '') {
   const f = ov.querySelector('input,select,textarea,button'); if (f) f.focus();
 }
 let staleView = false;
-function closeModal(reopening) { const o = $('#overlay'); if (o) o.remove(); modalOpen = false; if (staleView && !reopening) { staleView = false; render(); } }
+function closeModal(reopening) { const o = $('#overlay'); if (o) { o.remove(); if (!reopening && typeof SFX !== 'undefined') SFX.play('close'); } modalOpen = false; if (staleView && !reopening) { staleView = false; render(); } }
 
 function huntForm(h) {
   const isNew = !h;
@@ -1576,32 +1576,69 @@ async function loadSnapshots() {
   } catch (e) {}
 }
 // ---------- sound effects (made on the fly with Web Audio, no files) ----------
+// dreamy-but-clicky: a tiny filtered-noise "tick" on top of soft bells, run through a gentle echo
 const SFX = {
-  last: 0,
+  bus: null, noise: null, lastHover: 0,
+  out(ctx) {
+    if (this.bus && this.bus.ctx === ctx) return this.bus.in;
+    const inp = ctx.createGain(), dl = ctx.createDelay(1), fb = ctx.createGain(), lp = ctx.createBiquadFilter(), wet = ctx.createGain();
+    dl.delayTime.value = .14; fb.gain.value = .3; lp.type = 'lowpass'; lp.frequency.value = 2600; wet.gain.value = .32;
+    inp.connect(ctx.destination); inp.connect(dl); dl.connect(lp); lp.connect(fb); fb.connect(dl); lp.connect(wet); wet.connect(ctx.destination);
+    this.bus = {ctx, in: inp}; return inp;
+  },
   note(ctx, out, f, t, len, {type = 'sine', vol = .22, to = 0, attack = .004} = {}) {
     const o = ctx.createOscillator(), g = ctx.createGain();
     o.type = type; o.frequency.setValueAtTime(f, t); if (to) o.frequency.exponentialRampToValueAtTime(to, t + len);
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + attack); g.gain.exponentialRampToValueAtTime(.0001, t + len);
-    o.connect(g); g.connect(out); o.start(t); o.stop(t + len + .02);
+    o.connect(g); g.connect(out); o.start(t); o.stop(t + len + .02); o.onended = () => { o.disconnect(); g.disconnect(); };
+  },
+  tick(ctx, out, t, freq = 3200, vol = .25) {   // the "click": 15ms of band-passed noise
+    if (!this.noise || this.noise.sampleRate !== ctx.sampleRate) {
+      const n = Math.ceil(ctx.sampleRate * .02); this.noise = ctx.createBuffer(1, n, ctx.sampleRate);
+      const d = this.noise.getChannelData(0); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3);
+    }
+    const s = ctx.createBufferSource(), bp = ctx.createBiquadFilter(), g = ctx.createGain();
+    s.buffer = this.noise; bp.type = 'bandpass'; bp.frequency.value = freq; bp.Q.value = 1.4; g.gain.value = vol;
+    s.connect(bp); bp.connect(g); g.connect(out); s.start(t); s.onended = () => { s.disconnect(); bp.disconnect(); g.disconnect(); };
   },
   play(name) {
-    const s = S(); if (s.sfx === false) return;
+    const s = S(); if (s.sfx === false || !(s.sfxVolume ?? 45)) return;
+    if (name === 'hover') { if (!actx || actx.state !== 'running' || Date.now() - this.lastHover < 70) return; this.lastHover = Date.now(); }
     const ctx = audioCtx(); if (!ctx) return;
-    const t = ctx.currentTime + .005, out = ctx.createGain(); out.gain.value = (s.sfxVolume ?? 45) / 100; out.connect(ctx.destination);
-    const n = (f, dt, len, o) => this.note(ctx, out, f, t + dt, len, o);
-    const wob = 1 + (Math.random() - .5) * .04;   // tiny pitch wobble so counting doesn't sound robotic
+    const t = ctx.currentTime + .005, out = ctx.createGain(); out.gain.value = (s.sfxVolume ?? 45) / 100; out.connect(this.out(ctx));
+    setTimeout(() => out.disconnect(), 3000);
+    const n = (f, dt, len, o) => this.note(ctx, out, f, t + dt, len, o), k = (dt, f, v) => this.tick(ctx, out, t + dt, f, v);
+    const wob = 1 + (Math.random() - .5) * .04;   // tiny pitch wobble so it never sounds robotic
     switch (name) {
-      case 'up': n(1568 * wob, 0, .09, {type: 'triangle', vol: .2}); n(3136 * wob, 0, .05, {vol: .05}); break;              // a soft "tink"
-      case 'down': n(988, 0, .1, {type: 'triangle', vol: .16, to: 740}); break;                                                // a little drop
-      case 'found': [1047, 1319, 1568, 2093, 2637].forEach((f, i) => { n(f, i * .07, .5, {type: 'triangle', vol: .16}); n(f * 2, i * .07 + .02, .3, {vol: .04}); });
-        for (let i = 0; i < 9; i++) n(2600 + Math.random() * 2600, .38 + i * .045, .18, {vol: .05}); break;                 // twinkly fanfare
-      case 'phase': n(1319, 0, .28, {type: 'triangle', vol: .17}); n(1760, .1, .38, {type: 'triangle', vol: .15}); n(3520, .12, .2, {vol: .03}); break;
-      case 'faint': n(784, 0, .35, {type: 'triangle', vol: .15}); n(659, .16, .35, {type: 'triangle', vol: .13}); n(523, .32, .6, {type: 'triangle', vol: .12}); break;   // soft and sad
-      case 'break': n(330, 0, .22, {type: 'sine', vol: .25, to: 165}); n(196, .02, .25, {type: 'triangle', vol: .08}); break;
+      case 'up': k(0, 4200, .22); n(1568 * wob, 0, .16, {type: 'triangle', vol: .17}); n(3136 * wob, .005, .08, {vol: .04}); break;
+      case 'down': k(0, 2600, .2); n(988, 0, .16, {type: 'triangle', vol: .14, to: 740}); break;
+      case 'tap': k(0, 3400, .18); n(1760 * wob, .004, .12, {vol: .07}); break;
+      case 'hover': n(2637 * wob, 0, .1, {vol: .025}); break;
+      case 'tab': k(0, 3000, .18); n(1319, .004, .2, {type: 'triangle', vol: .09}); n(1976, .05, .25, {vol: .06}); break;
+      case 'page': k(0, 2800, .2); n(1175, 0, .14, {type: 'triangle', vol: .1}); n(1568, .06, .22, {type: 'triangle', vol: .09}); break;
+      case 'open': k(0, 3600, .12); n(880, 0, .3, {vol: .08, to: 1320, attack: .02}); n(2637, .08, .25, {vol: .03}); break;
+      case 'close': n(1320, 0, .22, {vol: .06, to: 880, attack: .01}); break;
+      case 'toggleOn': k(0, 3800, .2); n(1760, .004, .16, {type: 'triangle', vol: .1}); break;
+      case 'toggleOff': k(0, 2400, .2); n(1175, .004, .16, {type: 'triangle', vol: .09}); break;
+      case 'sky': [1047, 1319, 1568, 2093].forEach((f, i) => n(f, i * .05, .7, {vol: .05, attack: .03})); k(0, 3000, .1); break;
+      case 'found': k(0, 4200, .25); [1047, 1319, 1568, 2093, 2637].forEach((f, i) => { n(f, i * .07, .5, {type: 'triangle', vol: .16}); n(f * 2, i * .07 + .02, .3, {vol: .04}); });
+        for (let i = 0; i < 9; i++) n(2600 + Math.random() * 2600, .38 + i * .045, .18, {vol: .05}); break;
+      case 'phase': k(0, 3600, .18); n(1319, 0, .28, {type: 'triangle', vol: .17}); n(1760, .1, .38, {type: 'triangle', vol: .15}); n(3520, .12, .2, {vol: .03}); break;
+      case 'faint': n(784, 0, .35, {type: 'triangle', vol: .15}); n(659, .16, .35, {type: 'triangle', vol: .13}); n(523, .32, .6, {type: 'triangle', vol: .12}); break;
+      case 'break': k(0, 1200, .3); n(330, 0, .22, {type: 'sine', vol: .25, to: 165}); n(196, .02, .25, {type: 'triangle', vol: .08}); break;
       case 'milestone': n(1760, 0, .22, {type: 'triangle', vol: .12}); n(2349, .06, .3, {type: 'triangle', vol: .1}); break;
     }
   }
 };
+// interface sounds: buttons, tabs, box pages, toggles and a whisper when you hover over a Pokémon
+document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('button:not(:disabled), a[href^="#"], [data-sky-pick]'); if (!b) return;
+  const act = b.dataset.act || '';
+  if (['inc', 'dec', 'undo', 'chain-break', 'cry', 'cry-shiny'].includes(act)) return;   // these have their own sounds
+  SFX.play(b.matches('[data-sky-pick]') ? 'sky' : b.matches('a[href^="#"]') || act === 'vault-kind' ? 'tab' : act === 'box-prev' || act === 'box-next' ? 'page' : 'tap');
+}, true);
+document.addEventListener('change', e => { if (e.target.type === 'checkbox' && e.target.id !== 'sfx') SFX.play(e.target.checked ? 'toggleOn' : 'toggleOff'); }, true);
+document.addEventListener('pointerover', e => { const sl = e.target.closest && e.target.closest('.slot[data-id]'); if (sl && !sl.contains(e.relatedTarget) && e.pointerType === 'mouse') SFX.play('hover'); });
 
 // ---------- trainer stats ----------
 function shinyOdds(x) {
